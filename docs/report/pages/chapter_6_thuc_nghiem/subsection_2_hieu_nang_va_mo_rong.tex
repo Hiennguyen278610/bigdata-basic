@@ -1,0 +1,122 @@
+\section{Đánh giá hiệu năng và khả năng mở rộng}
+\subsection{Kịch bản đo tải theo quy mô dữ liệu}
+Để đánh giá khả năng mở rộng của pipeline \textit{Storage → Processing}, tập lệnh \path{scripts/run_scale_benchmark.py} thực thi cùng một mã nguồn \path{src/pm25_pipeline} trên bốn mức quy mô tăng dần từ 1 tháng đến 36 tháng (tăng 35,4 lần khối lượng đầu vào). Mỗi mức tải ghi nhận độc lập thời gian xử lý lõi (trước kiểm toán) và tổng thời gian toàn pipeline (bao gồm quét kiểm toán hai tập thô) trong \path{docs/data/clean/metrics/scale_benchmark.json}. Kết quả đo được tổng hợp tại Bảng~\ref{tab:scale-benchmark} và minh họa tại Hình~\ref{fig:scale-chart}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Kết quả thực nghiệm mở rộng tải PySpark qua bốn mức quy mô (1--36 tháng)}
+  \label{tab:scale-benchmark}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}Y r r r r r r@{}}
+    \toprule
+    \textbf{Mức tải} & \textbf{Bản ghi thô} & \textbf{Đĩa (MiB)} & \textbf{Dòng sạch} & \textbf{Lõi (s)} & \textbf{Tổng (s)} & \textbf{Dòng/s} \\
+    \midrule
+    1 tháng (01/2025) & 2.813.808 & 24,79 & 337.032 & 27,597 & 30,664 & 91.762,6 \\
+    6 tháng (01--06/2025) & 16.429.008 & 144,39 & 1.967.832 & 42,935 & 48,114 & 341.460,0 \\
+    12 tháng (2025) & 33.130.320 & 290,65 & 3.968.280 & 97,803 & 109,983 & 301.231,3 \\
+    36 tháng (2023--2025) & 99.481.728 & 873,0 & 11.915.712 & 295,454 & 328,383 & 302.944,2 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      width=0.90\linewidth,
+      height=6.2cm,
+      xlabel={Tổng số bản ghi đầu vào thô (triệu dòng)},
+      ylabel={Thời gian thực thi (giây)},
+      xmin=0, xmax=108,
+      ymin=0, ymax=370,
+      xtick={0,20,40,60,80,100},
+      ytick={0,60,120,180,240,300,360},
+      grid=major,
+      grid style={dashed, black!15},
+      legend pos=north west,
+      legend style={font=\footnotesize, fill=white, draw=black!25},
+      tick label style={font=\footnotesize},
+      label style={font=\small},
+    ]
+      \addplot[color=blue!75!black, thick, mark=*, mark size=2.4pt] coordinates {
+        (2.813808, 30.664)
+        (16.429008, 48.114)
+        (33.130320, 109.983)
+        (99.481728, 328.383)
+      };
+      \addlegendentry{Tổng thời gian toàn pipeline (gồm kiểm toán)}
+
+      \addplot[color=teal!75!black, thick, dashed, mark=square*, mark size=2.2pt] coordinates {
+        (2.813808, 27.597)
+        (16.429008, 42.935)
+        (33.130320, 97.803)
+        (99.481728, 295.454)
+      };
+      \addlegendentry{Thời gian xử lý lõi (đọc, lọc, ghép, xuất)}
+
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Quan hệ giữa quy mô bản ghi đầu vào và thời gian thực thi PySpark (1--36 tháng)}
+  \label{fig:scale-chart}
+\end{figure}
+
+Các lượt 12 và 36 tháng có tổng thời gian lần lượt là 109,983 và 328,383 giây. Số phân vùng shuffle được thay đổi theo mức tải. Kết quả mô tả các cấu hình đã đo trên một máy. Tại mức 36 tháng, chặng đọc, lọc, ghép và ghi bảng giờ mất 251,721 giây. Chặng nhận diện và ghi 38.990 đợt theo từng ô lưới mất 38,926 giây. Kiểm toán mất 32,929 giây.
+
+\subsection{Đối chiếu đơn luồng và thay đổi số luồng Spark}
+\label{sec:extra-benchmarks}
+\input{pages/chapter_6_thuc_nghiem/benchmark_results}
+\input{pages/chapter_6_thuc_nghiem/episode_sensitivity}
+\input{pages/chapter_6_thuc_nghiem/memory_limits}
+
+\subsection{Phân bố theo mùa vụ trên toàn kỳ 36 tháng}
+Tổng hợp theo 12 tháng trong năm trên 11.915.712 dòng sạch (Hình~\ref{fig:seasonality}) thể hiện rõ chu kỳ mùa vụ của PM2.5 mô hình trên đất liền Việt Nam: nồng độ trung bình toàn quốc đạt đỉnh vào mùa đông và đầu xuân (tháng~1: 74,87~µg/m³; tháng~12: 73,35~µg/m³; tháng~4: 65,81~µg/m³) và giảm sâu hơn ba lần trong cao điểm gió mùa Tây Nam mùa hè (tháng~6--8 dao động 21,59--22,87~µg/m³).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      width=0.84\linewidth,
+      height=5.8cm,
+      axis y line*=left,
+      xlabel={Tháng trong năm (trung bình 2023--2025 trên 453 ô đất liền Việt Nam)},
+      ylabel={PM2.5 trung bình (µg/m³)},
+      xmin=0.5, xmax=12.5,
+      ymin=0, ymax=90,
+      xtick={1,2,3,4,5,6,7,8,9,10,11,12},
+      grid=major,
+      grid style={dashed, black!15},
+      tick label style={font=\footnotesize},
+      label style={font=\small},
+      ybar,
+      bar width=11pt,
+    ]
+      \addplot[fill=teal!45, draw=teal!80!black] coordinates {
+        (1,74.87) (2,57.62) (3,61.10) (4,65.81) (5,31.83) (6,22.87)
+        (7,21.59) (8,22.65) (9,26.45) (10,39.87) (11,54.24) (12,73.35)
+      };
+      \label{plot:pm25_season}
+    \end{axis}
+    \begin{axis}[
+      width=0.84\linewidth,
+      height=5.8cm,
+      axis y line*=right,
+      axis x line=none,
+      ylabel={Độ cao lớp biên BLH trung bình (m)},
+      xmin=0.5, xmax=12.5,
+      ymin=300, ymax=600,
+      tick label style={font=\footnotesize},
+      label style={font=\small},
+      legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\footnotesize, draw=black!25},
+    ]
+      \addlegendimage{/pgfplots/refstyle=plot:pm25_season}\addlegendentry{PM2.5 trung bình (µg/m³)}
+      \addplot[color=orange!85!black, thick, mark=diamond*, mark size=2.4pt] coordinates {
+        (1,461.2) (2,482.8) (3,537.6) (4,534.9) (5,442.1) (6,432.5)
+        (7,472.3) (8,431.1) (9,378.9) (10,367.8) (11,424.5) (12,438.7)
+      };
+      \addlegendentry{BLH trung bình (m)}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Biến thiên mùa vụ 12 tháng của PM2.5 và độ cao lớp biên BLH (2023--2025)}
+  \label{fig:seasonality}
+\end{figure}

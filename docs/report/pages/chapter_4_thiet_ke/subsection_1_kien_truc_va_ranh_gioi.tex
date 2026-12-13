@@ -1,0 +1,97 @@
+\section{Kiến trúc tổng thể và phân tách ranh giới}
+Kiến trúc hệ thống được thiết kế theo nguyên tắc phân tách ranh giới nghiêm ngặt giữa khối công cụ phụ trợ ngoài phạm vi (\path{scripts/}) và lõi xử lý dữ liệu lớn (\path{src/pm25_pipeline/}), thể hiện trực quan tại Hình~\ref{fig:architecture}. Toàn bộ công đoạn gọi mạng và cắt khung chữ nhật Tầng~1 nằm ở \path{scripts/} để nạp dữ liệu nguyên trạng vào tầng lưu trữ thô \path{docs/data/raw/}. Khi chạy quy trình xử lý chính hoặc đo hiệu năng mở rộng, \path{src/pm25_pipeline/} chỉ tương tác với hệ thống tệp cục bộ từ \path{raw/} và \path{reference/} đến \path{clean/}, nên phép đo bắt đầu sau bước tải qua mạng và áp dụng trên tệp đã lưu.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=6.5mm and 8mm,
+    font=\footnotesize,
+    box/.style={draw=black!75, rounded corners=2pt, align=center, minimum height=10mm, inner sep=4pt},
+    extbox/.style={box, dashed, fill=black!3, text width=5.2cm},
+    storebox/.style={box, fill=blue!6, text width=5.2cm},
+    procbox/.style={box, fill=teal!7, text width=5.2cm, minimum height=15mm},
+    widebox/.style={box, fill=teal!10, text width=11.6cm, minimum height=11mm},
+    outbox/.style={box, fill=orange!8, text width=5.2cm, minimum height=11mm},
+    arrow/.style={-{Latex[length=2.2mm]}, thick, draw=black!80},
+    dasharrow/.style={-{Latex[length=2.2mm]}, thick, dashed, draw=black!55}
+  ]
+    % Upstream scripts (outside boundary)
+    \node[extbox] (dl_pm) {\scriptsize\texttt{scripts/download\_pm25.py}\\\footnotesize NASA GEOS-CF OPeNDAP (Tầng~1)};
+    \node[extbox, right=10mm of dl_pm] (dl_wx) {\scriptsize\texttt{scripts/download\_weather.py}\\\footnotesize NSF--NCAR ERA5 S3 Range (Tầng~1)};
+
+    % Raw Storage layer
+    \node[storebox, below=6mm of dl_pm] (raw_pm) {\texttt{docs/data/raw/geos\_cf/}\\72 tệp \texttt{.dods} (49,74 triệu dòng)};
+    \node[storebox, below=6mm of dl_wx] (raw_wx) {\texttt{docs/data/raw/era5/}\\36 tệp \texttt{.h5} (49,74 triệu dòng)};
+
+    % Processing layer inside src/
+    \node[procbox, below=11mm of raw_pm] (read_pm) {\texttt{readers.py} (\texttt{mapInArrow})\\Giải mã XDR, quy \texttt{:30Z→:00Z}};
+    \node[procbox, below=11mm of raw_wx] (read_wx) {\texttt{readers.py} (\texttt{mapInArrow})\\Giải mã HDF5, giờ từ 1900};
+
+    \node[widebox, below=6.5mm of $(read_pm.south)!0.5!(read_wx.south)$] (mask_clean)
+      {\texttt{transforms.py}: Lọc Tầng~2 bằng \textbf{Broadcast Join} với \texttt{vn\_grid\_mask.csv} (453/1.891 ô VN)\\
+      Làm sạch sentinel/âm; đổi K→°C, Magnus RH\%, vector gió \((u_{10}, v_{10})\), giữ \texttt{BLH}};
+
+    \node[widebox, below=6mm of mask_clean] (join_spine)
+      {\texttt{joiner.py}: Dựng trục giờ liên tục (\(453 \times 26.304\)), \texttt{LEFT JOIN} PM2.5 + ERA5, tạo \texttt{hour\_vn}};
+
+    \node[procbox, below=6.5mm of join_spine.south -| read_pm] (ep_win)
+      {\texttt{episodes.py} (Spark Window)\\Nhận diện chuỗi \(\ge 100\;\text{µg/m}^3,\; \ge 12\text{h}\)};
+    \node[procbox, below=6.5mm of join_spine.south -| read_wx] (qual)
+      {\texttt{quality.py} (Kiểm toán)\\Độ phủ, khoảng thiếu, thời gian chạy};
+
+    % Clean Storage outputs
+    \node[outbox, below=8.5mm of ep_win] (out_ep)
+      {\texttt{clean/high\_pm25\_episodes}\\38.990 đợt theo từng ô lưới\\(Parquet + CSV)};
+    \node[outbox, below=8.5mm of qual] (out_hr)
+      {\texttt{clean/hourly\_pm25\_weather}\\11,92 triệu dòng Parquet + \texttt{run\_report.json}};
+
+    % Arrows (all strictly vertical or strictly horizontal)
+    \draw[dasharrow] (dl_pm) -- (raw_pm);
+    \draw[dasharrow] (dl_wx) -- (raw_wx);
+    \draw[arrow] (raw_pm) -- (read_pm);
+    \draw[arrow] (raw_wx) -- (read_wx);
+    \draw[arrow] (read_pm.south) -- (read_pm.south |- mask_clean.north);
+    \draw[arrow] (read_wx.south) -- (read_wx.south |- mask_clean.north);
+    \draw[arrow] (mask_clean) -- (join_spine);
+    \draw[arrow] (join_spine.south -| ep_win.north) -- (ep_win.north);
+    \draw[arrow] (join_spine.south -| qual.north) -- (qual.north);
+    \draw[arrow] (ep_win.east) -- (qual.west);
+    \draw[arrow] (ep_win) -- (out_ep);
+    \draw[arrow] (qual) -- (out_hr);
+
+    % Background boundary box for Storage -> Processing with non-overlapping header bar
+    \begin{scope}[on background layer]
+      \node[draw=teal!70!black, thick, rounded corners=4pt, fill=teal!2,
+            inner xsep=6pt, inner ysep=6pt,
+            fit=(read_pm)(read_wx)(mask_clean)(join_spine)(ep_win)(qual)] (boundary) {};
+      \node[anchor=south, font=\scriptsize\bfseries, text=teal!70!black, fill=white, inner sep=2pt]
+        at (boundary.north) {Phạm vi Storage → Processing};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Sơ đồ kiến trúc và luồng dữ liệu từ tầng lưu trữ thô đến bảng chuẩn hóa}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Lập luận lựa chọn công nghệ}
+Mỗi công nghệ trong ngăn xếp kỹ thuật được chọn dựa trên nút thắt cụ thể của dữ liệu 99,5 triệu bản ghi thay vì liệt kê hình thức (Bảng~\ref{tab:tech-stack}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Vai trò và căn cứ lựa chọn từng công nghệ trong hệ thống}
+  \label{tab:tech-stack}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}p{.22\linewidth}p{.24\linewidth}Y@{}}
+    \toprule
+    \textbf{Công nghệ} & \textbf{Vị trí kiến trúc} & \textbf{Lý do lựa chọn và vai trò cụ thể} \\
+    \midrule
+    PySpark 4.3.0 (Spark SQL, Window) & Toàn bộ \path{src/pm25_pipeline/} & Thực thi phép ghép và hàm cửa sổ theo phân vùng. Event log ghi số tác vụ, shuffle và spill, giúp đối chiếu hiệu năng theo số luồng và trần RAM (Mục~\ref{sec:extra-benchmarks}). \\
+    \addlinespace[3pt]
+    PyArrow 26.0.1 (\texttt{mapInArrow}) & \path{readers.py} & Truyền các mảng số học đã giải mã từ Python sang JVM theo lô 120 giờ ở định dạng cột bộ nhớ, giảm chi phí tuần tự hóa từng bản ghi \parencite{arrow}. \\
+    \addlinespace[3pt]
+    Apache Parquet (phân vùng \texttt{year/month}) & \path{docs/data/clean/} & Nén cột hiệu quả (11,92 triệu dòng gồm 19 cột chiếm 573~MB), hỗ trợ truy vấn chọn lọc theo năm/tháng cho giai đoạn \textit{Analytics}. \\
+    \addlinespace[3pt]
+    \texttt{pytest} & \path{tests/test_pipeline.py} & Kiểm thử hồi quy tự động toàn luồng trên tập dữ liệu giả lập tính tay, xác minh công thức đổi đơn vị, cắt mặt nạ và ngắt đợt tại giờ thiếu. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

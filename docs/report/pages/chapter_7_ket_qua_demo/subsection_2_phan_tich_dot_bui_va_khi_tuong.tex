@@ -1,0 +1,71 @@
+\section{Phân bố đợt bụi cao và đối chiếu điều kiện khí tượng toàn quốc}
+\subsection{Tương quan khí tượng trên 11,92 triệu bản ghi sạch}
+Phân nhóm 11.915.712 bản ghi ô lưới theo giờ theo mức PM2.5 (Bảng~\ref{tab:pm25-met-bins}) cho thấy BLH trung bình giảm từ 539,7 xuống 305,0~m và tốc độ gió trung bình giảm từ 2,31 xuống 1,74~m/s giữa nhóm thấp nhất và cao nhất. Lớp biên thấp và gió yếu phù hợp với cơ chế giảm phát tán bụi. Nhiệt độ thấp đi cùng PM2.5 cao có thể phản ánh mùa đông trong chuỗi, như phân bố theo tháng ở Hình~\ref{fig:seasonality}. Bảng chưa tách ảnh hưởng riêng của nhiệt độ hay độ ẩm khỏi mùa vụ.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Điều kiện khí tượng trung bình theo mức nồng độ PM2.5 trên đất liền Việt Nam (2023--2025)}
+  \label{tab:pm25-met-bins}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}Y r r r r r r@{}}
+    \toprule
+    \textbf{Nhóm PM2.5 (µg/m³)} & \textbf{Số ô\(\times\)giờ} & \textbf{Tỷ lệ (\%)} & \textbf{Nhiệt (°C)} & \textbf{Gió (m/s)} & \textbf{RH (\%)} & \textbf{BLH (m)} \\
+    \midrule
+    Thấp (\(< 25\)) & 6.007.064 & 50,41 & 26,56 & 2,31 & 79,6 & 539,7 \\
+    Trung bình (\(25\text{--}50\)) & 2.426.562 & 20,36 & 24,69 & 1,88 & 83,1 & 392,7 \\
+    Cao (\(50\text{--}100\)) & 1.955.610 & 16,41 & 21,90 & 1,84 & 83,2 & 360,2 \\
+    Rất cao (\(\ge 100\)) & 1.526.476 & 12,81 & 18,73 & 1,74 & 83,6 & 305,0 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Phân hóa không gian theo 6 vùng kinh tế--xã hội và các đợt kéo dài nhất}
+Bảng~\ref{tab:regions-36m} tổng hợp trên 453 ô đất liền. Ở cấu hình tham chiếu, ba vùng Đồng bằng sông Hồng, Trung du và miền núi phía Bắc, Bắc Trung Bộ và Duyên hải miền Trung có 38.869/38.990 đợt theo ô (99,69\%). Bảng dùng P95 thực nghiệm ở hạng \(\lceil 0,95n\rceil\) sau khi bỏ giá trị thiếu, thay cho \texttt{percentile\_approx} trong bảng trước. Một ngày được đếm một lần trong từng vùng nếu bất kỳ ô nào của vùng có giờ thuộc một đợt. Các ngày ở nhiều vùng có thể trùng nhau. Vùng được chuẩn hóa theo \texttt{grid\_id} trong mặt nạ hiện hành. Có 22 đợt mang nhãn \enquote{Khác} trong tệp đợt cũ thuộc Đông Nam Bộ theo mặt nạ này. Phép đếm áp dụng chuẩn hóa đó, còn tệp nguồn được giữ nguyên.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tổng hợp PM2.5, đợt bụi cao và khí tượng theo 6 vùng kinh tế--xã hội (2023--2025)}
+  \label{tab:regions-36m}
+  \footnotesize
+  \ReportTableStyle
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabularx}{\linewidth}{@{}Y r r r r r r r@{}}
+    \toprule
+    \textbf{Vùng kinh tế--xã hội} & \textbf{Ô} & \textbf{TB} & \textbf{P95} & \textbf{Ngày} & \textbf{Đợt theo ô} & \textbf{Max (h)} & \textbf{BLH (m)} \\
+    \midrule
+    Đồng bằng sông Hồng & 29 & 84,93 & 231,57 & 823 & 6.985 & 570 & 428,9 \\
+    Trung du và miền núi phía Bắc & 135 & 72,19 & 189,35 & 816 & 22.111 & 596 & 365,1 \\
+    Bắc Trung Bộ và Duyên hải miền Trung & 131 & 40,94 & 138,62 & 634 & 9.773 & 544 & 446,4 \\
+    Đông Nam Bộ & 34 & 24,94 & 65,09 & 31 & 40 & 18 & 495,8 \\
+    Đồng bằng sông Cửu Long & 50 & 21,33 & 61,67 & 35 & 50 & 14 & 546,1 \\
+    Tây Nguyên & 74 & 18,13 & 44,91 & 26 & 31 & 22 & 534,9 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Xét theo cấp tỉnh, năm địa phương có PM2.5 mô hình trung bình 3 năm cao nhất là Vĩnh Phúc (121,79~µg/m³), Hà Nội (120,93~µg/m³), Phú Thọ (113,76~µg/m³), Bắc Ninh (104,47~µg/m³) và Hà Nam (103,37~µg/m³); ngược lại năm địa phương thấp nhất là Cà Mau (14,12~µg/m³), Bạc Liêu (15,86~µg/m³), Ninh Thuận (15,87~µg/m³), Sóc Trăng (16,59~µg/m³) và Khánh Hòa (16,76~µg/m³). Đây là các giá trị mô hình, có thể cao hơn số đo tại trạm. Mức độ và chiều sai lệch theo tỉnh chưa được kiểm tra. So sánh giữa ba năm ghi nhận mức trung bình toàn quốc giảm nhẹ dần từ 47,68~µg/m³ (năm 2023) xuống 45,62~µg/m³ (năm 2024) và 44,63~µg/m³ (năm 2025).
+
+Toàn quốc có 878 ngày lịch Việt Nam có ít nhất một ô thuộc đợt. Gộp toàn bộ 38.990 đợt theo ô thành 741 sự kiện theo quy tắc sau: nối hai đợt khi ô kề cạnh hoặc kề góc trên lưới 0,25° và hai khoảng giờ chồng lấn, kể cả đầu mút. Mỗi thành phần liên thông là một sự kiện. Các ô được nối qua chuỗi đợt trung gian cũng thuộc cùng thành phần, nên chỉ số này phụ thuộc quy tắc gộp. Kết quả lưu trong \path{regional_episode_audit.json}.
+
+Bảng~\ref{tab:top-episodes} gồm sáu ô thuộc cùng một sự kiện theo quy tắc kề cạnh hoặc kề góc trên lưới 0,25° và chồng lấn thời gian. Sáu ô liên thông theo quy tắc này và cùng vượt ngưỡng từ 16:00 ngày 18/12/2024 đến 10:00 ngày 11/01/2025 (giờ Việt Nam). Chi tiết phép kiểm nằm trong \path{regional_episode_audit.json}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Sáu đợt theo ô lưới dài nhất của toàn kỳ, thuộc cùng một sự kiện (ngưỡng \(\ge 100\;\text{µg/m}^3, \ge 12\text{h}\))}
+  \label{tab:top-episodes}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}l l Y r r r r@{}}
+    \toprule
+    \textbf{Tỉnh} & \textbf{Tọa độ} & \textbf{Thời gian (giờ VN)} & \textbf{Giờ} & \textbf{Đỉnh / TB} & \textbf{Gió} & \textbf{BLH} \\
+    \midrule
+    Phú Thọ & 21,00°B; 105,25°Đ & 17/12/24 16h--11/01/25 11h & 596 & 605,10 / 233,55 & 1,34 & 379,2 \\
+    Hòa Bình & 20,75°B; 105,25°Đ & 17/12/24 17h--11/01/25 12h & 596 & 442,60 / 206,06 & 1,35 & 392,1 \\
+    Hòa Bình & 20,50°B; 105,25°Đ & 18/12/24 13h--11/01/25 11h & 575 & 379,60 / 200,12 & 1,33 & 403,3 \\
+    Hòa Bình & 21,00°B; 105,00°Đ & 18/12/24 15h--11/01/25 11h & 573 & 403,10 / 202,04 & 1,22 & 375,7 \\
+    Sơn La & 20,75°B; 105,00°Đ & 18/12/24 16h--11/01/25 12h & 573 & 323,10 / 188,44 & 1,24 & 384,6 \\
+    Hòa Bình & 21,00°B; 105,50°Đ & 18/12/24 16h--11/01/25 10h & 571 & 708,10 / 277,06 & 1,46 & 399,8 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

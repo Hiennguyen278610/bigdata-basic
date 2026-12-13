@@ -1,0 +1,77 @@
+\clearpage
+\chapter*{Phụ lục}
+\addchaptertocentry{}{Phụ lục}
+
+\section*{A. Bản đồ mã nguồn và hướng dẫn tái lập nhanh}
+Cấu trúc dự án và vị trí các tập lệnh đối chiếu được liệt kê dưới đây. [URL repo và mã commit sẽ bổ sung khi nộp]
+
+\begin{reportcode}[language=bash]
+bigdata-basic/
+|-- pyproject.toml                 # Khai báo phụ thuộc
+|-- README.md                      # Hướng dẫn cài đặt và chạy lại
+|-- src/pm25_pipeline/             # Lõi Storage -> Processing
+|   |-- config.py, schemas.py      # Cấu hình và hợp đồng lược đồ
+|   |-- readers.py                 # Giải mã .dods và .h5 qua mapInArrow
+|   |-- transforms.py, joiner.py   # Đổi đơn vị, lọc mặt nạ và ghép trục giờ
+|   |-- episodes.py, quality.py    # Nhận diện đợt và kiểm toán chất lượng
+|   \-- cli.py                     # Chạy pipeline từ dòng lệnh
+|-- scripts/                       # Chuẩn bị dữ liệu và thực nghiệm bổ sung
+|   |-- build_vn_mask.py           # Tạo mặt nạ ô lưới đất liền
+|   |-- download_pm25.py           # Tải dữ liệu GEOS-CF Tầng 1
+|   |-- download_weather.py        # Tải dữ liệu ERA5 Tầng 1
+|   |-- benchmark_plot.py          # In tóm tắt và các đợt kéo dài nhất
+|   |-- run_scale_benchmark.py     # Đo theo quy mô tải
+|   |-- run_resource_benchmark.py  # Đo theo số luồng Spark
+|   |-- run_pandas_baseline.py     # Đo bản đơn luồng Pandas/NumPy
+|   |-- run_repeat_memory_benchmarks.py  # Đo lặp và áp trần RAM
+|   |-- run_episode_sensitivity.py # Đo độ nhạy quy tắc nhận diện đợt
+|   |-- audit_regional_episodes.py # Tính P95, ngày có đợt và sự kiện theo vùng
+|   \-- audit_report_data.py       # Đối chiếu P95, đếm ngày và trích mẫu
+|-- tests/test_pipeline.py         # Kiểm thử trên mẫu tính tay
+\-- docs/
+    |-- data/                      # Tệp thô, tệp tham chiếu và đầu ra sạch
+    |-- ssot/                      # Đặc tả và đề cương
+    \-- report/                    # Mã nguồn báo cáo XeLaTeX
+\end{reportcode}
+
+Chạy từ thư mục gốc dự án sau khi đã cài phụ thuộc. Có thể chọn tháng bằng \texttt{--months}, ví dụ \texttt{2025-01}.
+
+\begin{reportcode}[language=bash,emph={python,pytest}]
+.venv/bin/python -m pm25_pipeline.cli \
+  --threshold 100.0 --min-hours 12 --shuffle-partitions 48
+.venv/bin/python -m pytest
+\end{reportcode}
+
+\section*{B. Bảng phân công và đóng góp thực hiện}
+Đồ án được thực hiện cá nhân theo thông tin đăng ký học phần tại Bảng~\ref{tab:contribution}.
+
+\setcounter{table}{0}
+\renewcommand*{\thetable}{B.\arabic{table}}
+\renewcommand*{\theHtable}{appendix.B.\arabic{table}}
+\begin{table}[htbp]
+  \centering
+  \caption{Bảng phân công công việc và minh chứng đóng góp}
+  \label{tab:contribution}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}p{.17\linewidth}p{.20\linewidth}Y r@{}}
+    \toprule
+    \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Phạm vi công việc và minh chứng} & \textbf{Tỷ lệ} \\
+    \midrule
+    \StudentId & \StudentName & Phụ trách cá nhân việc lựa chọn dữ liệu, xây dựng pipeline, kiểm tra kết quả, thực nghiệm và nộp báo cáo. Phần công việc có AI tham gia được ghi tại Phụ lục C. & 100\% \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{C. Ghi nhận sử dụng công cụ AI và kiểm chứng học thuật}
+Tôi sử dụng Google Antigravity để khảo sát cách truy cập OPeNDAP và HDF5 qua HTTP Range, gợi ý tổ chức mã PySpark/Arrow, hỗ trợ gỡ lỗi HDF5, múi giờ và tên tỉnh, và định dạng LaTeX, PGFPlots. Phạm vi mã hoặc tài liệu do Antigravity trực tiếp tạo ở giai đoạn đầu chưa được xác định đầy đủ.
+
+Codex tham gia trực tiếp vào các công việc sau:
+\begin{itemize}
+  \item Viết mã bản đối chiếu Pandas/NumPy đơn luồng, đo hiệu năng theo tải, số luồng và trần RAM, quét độ nhạy, kiểm tra phân vị và thống kê đợt theo vùng. Chỉnh bộ đọc để dùng chung phần giải mã tệp thô.
+  \item Chạy phép đo, giải mã và trích bản ghi mẫu, tính lại phân vị và chỉ số ngày, gộp các đợt kề nhau theo không gian--thời gian, phân tích log, chụp giao diện Spark và chạy bộ kiểm thử. Gỡ lỗi trong quá trình thực nghiệm và biên dịch.
+  \item Soạn và sửa đáng kể nội dung báo cáo, gồm tóm tắt, phương pháp, thảo luận và diễn giải kết quả. Chỉnh LaTeX, dàn trang, tạo bảng, biểu đồ và khối mã, rồi biên dịch PDF.
+\end{itemize}
+Các tệp JSON trong \path{docs/data/clean/metrics/}, mã thực nghiệm và PDF lưu kết quả của các lần chạy và là tài liệu đối chiếu cho nội dung khai báo này.
+
+\noindent [SINH VIÊN XÁC NHẬN]

@@ -1,0 +1,7 @@
+\chapter*{Tóm tắt}
+\addchaptertocentry{}{Tóm tắt}
+Đồ án chuẩn hóa dữ liệu bụi mịn và khí tượng theo giờ trên đất liền Việt Nam từ tháng 01/2023 đến tháng 12/2025. Đầu vào gồm 99.481.728 bản ghi lưới 0,25° từ mô hình PM2.5 NASA GEOS-CF v1 và tái phân tích Copernicus ERA5. Pipeline \textit{Storage → Processing} dùng PySpark và Apache Arrow để giải mã tệp OPeNDAP và HDF5, đồng bộ tọa độ và giờ, quy đổi biến khí tượng, lọc theo mặt nạ đất liền và ghép trên trục giờ liên tục.
+
+Đầu ra có 11.915.712 dòng trên 453 ô lưới, với độ phủ PM2.5 và tỷ lệ ghép khí tượng đạt 100\%. Ở ngưỡng 100~µg/m³ và tối thiểu 12 giờ, hàm cửa sổ Spark ghi nhận 38.990 đợt theo từng ô lưới. Gộp theo ô kề nhau và giờ chồng lấn cho 741 sự kiện. Lượt Spark tạo bộ dữ liệu sạch được dùng làm mốc, mất 328,383 giây gồm cả kiểm toán.
+
+Bản Pandas/NumPy đơn luồng xử lý 36 tháng trong 97,891 giây, với RSS đỉnh 2,47~GiB và số dòng, PM2.5 trung bình khớp Spark. Ở tải 12 tháng, thời gian trung bình Pandas là 34,611 giây, thấp hơn các cấu hình Spark đã đo. Các phép đo có phạm vi kiểm toán khác nhau. Ở trần 2~GiB, cả hai cấu hình không hoàn tất. Ở trần 4~GiB, Pandas hoàn tất.

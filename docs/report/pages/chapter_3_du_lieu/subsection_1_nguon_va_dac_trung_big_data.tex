@@ -1,0 +1,28 @@
+\section{Nguồn dữ liệu và quy mô khảo sát 36 tháng}
+Dữ liệu bao phủ lưới đất liền Việt Nam từ \texttt{2023-01-01T00:00:00Z} đến \texttt{2025-12-31T23:00:00Z}, gồm 26.304 mốc giờ UTC. Đồ án chưa xác minh được khả năng phủ đều 63 tỉnh, thành phố và duy trì chuỗi liên tục 36 tháng của các nguồn trạm công khai như OpenAQ \parencite{openaq}. Phạm vi xử lý sử dụng hai nguồn lưới theo giờ cùng một bộ ranh giới hành chính mở (Bảng~\ref{tab:sources}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tổng hợp các nguồn dữ liệu đầu vào lưu trữ tại \texttt{docs/data/}}
+  \label{tab:sources}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}p{.21\linewidth}p{.24\linewidth}p{.17\linewidth}Y@{}}
+    \toprule
+    \textbf{Tập dữ liệu} & \textbf{Nguồn công khai} & \textbf{Quy mô 36 tháng} & \textbf{Định dạng thô và đặc điểm kỹ thuật} \\
+    \midrule
+    PM2.5 bề mặt (\texttt{pm25\_rh35\_gcc}) & NASA GEOS-CF v1 \parencite{keller2021} qua OPeNDAP \parencite{opendap} & 72 tệp \texttt{.dods}; 191~MB; 49.740.864 bản ghi & Nhị phân XDR 4 chiều \texttt{[time][lev][lat][lon]}; vĩ độ tăng dần (\(8,5^\circ \to 23,5^\circ\text{B}\)); trung bình giờ tại mốc \texttt{:30Z} theo số ngày GrADS; sentinel thiếu \(10^{15}\). \\
+    \addlinespace[4pt]
+    Khí tượng bề mặt (5 biến vật lý) & Copernicus ERA5 \parencite{hersbach2020} qua NSF--NCAR AWS S3 \parencite{nsf_ncar_era5} & 36 tệp \texttt{.h5}; 684~MB; 49.740.864 bản ghi \(\times\) 5 biến & Tệp nén đa chiều HDF5; vĩ độ giảm dần (\(23,5^\circ \to 8,5^\circ\text{B}\)); giá trị đầu giờ \texttt{:00Z} theo giờ nguyên từ 1900; đơn vị gốc K, m/s và m. \\
+    \addlinespace[4pt]
+    Ranh giới hành chính Việt Nam & geoBoundaries VNM ADM1 \parencite{runfola2020} & 1 tệp GeoJSON; 1 bảng CSV 1.891 ô & Đa giác 63 tỉnh, thành phố đất liền và Côn Đảo; phân loại 453 ô thuộc đất liền Việt Nam (24,0\%) và 1.438 ô biển hoặc nước lân cận (76,0\%). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Cơ chế cắt lưới hai tầng}
+Hai nguồn có phạm vi toàn cầu. Pipeline trong đồ án bắt đầu từ các tệp đã cắt khung bao Việt Nam. Để tránh lưu trữ dữ liệu toàn cầu dư thừa mà vẫn đảm bảo tách bạch nhiệm vụ tiền xử lý không gian trong \texttt{src/}, hệ thống áp dụng chiến lược cắt lưới hai tầng:
+\begin{enumerate}
+  \item \textbf{Tầng~1 (cắt khung chữ nhật tại nguồn trong \texttt{scripts/}):} Giới hạn truy vấn trong khung tọa độ bao quanh lãnh thổ đất liền Việt Nam gồm 61 vĩ độ \(8,50^\circ\text{--}23,50^\circ\text{B}\) và 31 kinh độ \(102,00^\circ\text{--}109,50^\circ\text{Đ}\) (\(61 \times 31 = 1.891\) tâm ô lưới). Các tệp thô sau cắt chiếm 873,0~MiB trong 36 tháng, tương ứng 99.481.728 bản ghi hai nguồn.
+  \item \textbf{Tầng~2 (lọc mặt nạ ranh giới đất liền trong \texttt{src/}):} Khung chữ nhật Tầng~1 vẫn chứa phần lớn diện tích Biển Đông, vịnh Thái Lan và một phần lãnh thổ Trung Quốc, Lào, Campuchia. Bảng tra tĩnh \texttt{vn\_grid\_mask.csv} xác định 453 tâm ô lưới nằm trong đa giác hành chính đất liền Việt Nam, phủ đủ 63/63 tỉnh, thành phố đất liền (chỉ đảo nhỏ Côn Đảo nằm giữa các tâm lưới 0,25°). Lọc Tầng~2 được thực thi phân tán bằng \textit{Broadcast Join} trong PySpark, giảm chính xác từ 49.740.864 xuống 11.915.712 bản ghi mỗi nguồn trước khi gom nhóm và ghép nối.
+\end{enumerate}

@@ -1,0 +1,20 @@
+\section{Bài học kỹ thuật từ triển khai}
+\begin{itemize}
+  \item \textbf{Kiểm tra tọa độ trước khi ghép.} GEOS-CF và ERA5 lưu trục vĩ độ theo hai chiều. Bộ đọc ghép giá trị với trục của từng nguồn, sau đó pipeline nối theo tọa độ và giờ. Ghép theo vị trí mảng có thể ghép nhầm ô dù hai mảng cùng kích thước.
+  \item \textbf{Giữ UTC đến điểm xuất.} Khi đưa timestamp qua \texttt{collect()} về Python, driver chạy ở múi giờ Việt Nam từng xuất nhãn UTC sai. Việc định dạng trong Spark SQL với phiên UTC giúp báo cáo kiểm toán nhất quán với khóa dùng để ghép.
+  \item \textbf{Kiểm tra cả dữ liệu thiếu giả lập và dữ liệu thật.} Mẫu tính tay cho thấy sentinel có thể ngắt một chuỗi vượt ngưỡng, còn kiểm toán toàn kỳ không ghi nhận giờ thiếu PM2.5. Hai phép kiểm trả lời những câu hỏi khác nhau về hành vi của pipeline.
+  \item \textbf{Giữ riêng phép đo và khâu chuẩn bị.} Đo thời gian trên tệp đã lưu giúp tách chi phí đọc, ghép và ghi khỏi tải mạng. Để nhận diện nguồn chi phí trong lần chạy Spark, dùng thời gian từng chặng và số liệu task trong event log.
+  \item \textbf{Đo phương án đơn luồng trước khi chọn nền tảng.} Pandas nhanh hơn trong các phép đo 12 tháng và hoàn thành toàn kỳ trên máy đo. Bản này lọc mặt nạ trước khi tạo bảng theo tháng. Spark có chặng khởi tạo bộ đọc, shuffle và kiểm toán được đo riêng. Phạm vi đo khác nhau và chưa có phép tách chi phí theo từng cơ chế.
+\end{itemize}
+
+\section{Hạn chế và giới hạn diễn giải}
+\begin{enumerate}
+  \item \textbf{Độ sai lệch so với quan trắc chưa được đo.} PM2.5 của GEOS-CF v1 là giá trị mô hình hóa \parencite{keller2021}. Báo cáo chưa đối chiếu độ lệch với trạm ở miền Bắc và chưa xác định nguyên nhân của các đỉnh cực trị. Đối chiếu theo QCVN cần số đo và kỳ lấy trung bình tương ứng \parencite{qcvn05}.
+  \item \textbf{Độ phân giải không gian 0,25°.} Kết quả mô tả nồng độ theo ô lưới. Các điểm nóng ở quy mô đường phố và những đảo không chứa tâm ô nằm ngoài mức chi tiết của sản phẩm này.
+  \item \textbf{Lượng mưa giờ chưa được tích hợp.} Các kết quả phân nhóm theo khí tượng chưa đánh giá hiệu ứng rửa trôi của mưa. BLH và gió được dùng để diễn giải khả năng phát tán theo chiều đứng và chiều ngang.
+  \item \textbf{Giới hạn khái quát hóa theo dung lượng.} Dữ liệu còn vừa sức bản đơn luồng ở điều kiện không áp trần. Ở trần 2~GiB, cả hai cấu hình không hoàn tất. Ở trần 4~GiB, Pandas hoàn tất. Kết quả phụ thuộc cách tổ chức bộ nhớ của hai bản thử và cấu hình Spark đã chọn.
+  \item \textbf{Môi trường đơn nút.} Các kết quả về số luồng và quy mô tải đo trong chế độ Spark local. Chưa có phép đo lưu trữ phân tán hoặc trao đổi mạng đa nút.
+\end{enumerate}
+
+\section{Hướng cải tiến}
+Đối chiếu chuỗi GEOS-CF với các trạm có dữ liệu đủ dài, bổ sung trường mưa theo giờ để kiểm tra vai trò của mưa và thử nghiệm trên cụm Spark có lưu trữ đối tượng.

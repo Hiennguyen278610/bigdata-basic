@@ -1,0 +1,32 @@
+\section{Môi trường thực thi và tổ chức mã nguồn}
+\subsection{Cấu hình phần cứng và phiên bản phần mềm}
+Toàn bộ thử nghiệm, kiểm thử đơn vị và đo hiệu năng mở rộng được thực thi trên cùng một môi trường Linux thống nhất, quản lý phụ thuộc xác định qua \texttt{pyproject.toml} và trình quản lý gói \texttt{uv} (Bảng~\ref{tab:env}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Phần cứng, phần mềm và cấu hình thực thi}
+  \label{tab:env}
+  \small
+  \ReportTableStyle
+  \begin{tabularx}{\linewidth}{@{}p{.28\linewidth}p{.24\linewidth}Y@{}}
+    \toprule
+    \textbf{Thành phần} & \textbf{Phiên bản / Giá trị} & \textbf{Vai trò và ghi chú cấu hình} \\
+    \midrule
+    CPU & Intel Core i5-1155G7 & 4 lõi vật lý và 8 luồng logic. \\
+    RAM & 15,40~GiB & Dung lượng báo bởi \path{/proc/meminfo}, quy đổi sang GiB. \\
+    Ổ đĩa & Intel NVMe \texttt{SSDPEKNW512GZL} & Thiết bị lưu trữ của thư mục dự án. \\
+    Hệ điều hành & Ubuntu 24.04 LTS (Linux x86\_64) & Môi trường chạy cục bộ (Spark \texttt{local}). \\
+    Java Runtime (JDK) & OpenJDK 21.0.13 & Máy ảo JVM vận hành lõi Apache Spark. \\
+    Python / Quản lý gói & Python 3.12.3 / \texttt{uv} 0.12.24 & Quản lý môi trường ảo \texttt{.venv} và cài đặt editable gói \texttt{pm25-pipeline}. \\
+    Apache Spark & \texttt{pyspark} 4.3.0 & Động cơ xử lý phân tán; \texttt{spark.driver.memory = 4g}; \texttt{spark.sql.session.timeZone = UTC}. \\
+    Thư viện cột \& mảng & \texttt{pyarrow} 26.0.1, \texttt{numpy} 2.5.5, \texttt{pandas} 2.3.3 & Hỗ trợ \path{spark.sql.execution.arrow.pyspark.enabled=true} và giải mã vector hóa trong \texttt{mapInArrow}. \\
+    Thư viện định dạng khoa học & \texttt{h5py} 3.16.0, \texttt{fsspec} 2026.9.0, \texttt{aiohttp} 3.14.5 & Giải mã HDF5 trong \path{readers.py} và tải HTTP Range trong \path{scripts/}. \\
+    Kiểm thử tự động & \texttt{pytest} 9.2.0 & Chạy kiểm thử end-to-end trên bộ mẫu tính tay tại \path{tests/test_pipeline.py}. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Cấu trúc mô-đun và trách nhiệm từng tệp}
+Mã nguồn lõi trong \path{src/pm25_pipeline/} chứa bộ đọc, chuẩn hóa, ghép trục giờ, nhận diện đợt, kiểm toán và giao diện chạy. Các tác vụ tải dữ liệu, dựng mặt nạ và đo đối chiếu nằm trong \path{scripts/}. Bộ kiểm thử nằm ở \path{tests/test_pipeline.py}, còn danh sách lệnh tái lập nằm trong Phụ lục A.
+
+Trong \texttt{cli.py}, phiên làm việc Spark được khởi tạo tường minh với biến môi trường \texttt{PYSPARK\_PYTHON} và \texttt{PYSPARK\_DRIVER\_PYTHON} trỏ tới cùng trình thông dịch trong \texttt{.venv}, để các worker Python dùng các phiên bản \texttt{pyarrow}, \texttt{h5py} và \texttt{numpy}. Số phân vùng \textit{shuffle} (\texttt{--shuffle-partitions}) có thể điều chỉnh theo quy mô tải (16 cho 1 tháng, 24 cho 6 tháng, 32 cho 12 tháng và 48 cho 36 tháng).

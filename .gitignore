@@ -1,0 +1,34 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+metastore_db/
+derby.log
+spark-warehouse/
+
+# Local credentials and tooling
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+/.aws/
+/.agents/
+/.codex/
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+
+# Dataset and local report metadata
+/docs/data/*
+!/docs/data/README.md
+/bigdata-basic-data.zip
+/bigdata-basic-data.zip.partial
+/docs/report/config/student.local.tex

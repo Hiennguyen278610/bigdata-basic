@@ -1,0 +1,25 @@
+\section{Triển khai vận hành và xử lý các sự cố kỹ thuật}
+\subsection{Quy trình lệnh chạy tái lập}
+Sau khi đồng bộ môi trường bằng \texttt{uv sync --extra dev}, việc chuẩn bị mặt nạ tĩnh, tải dữ liệu thô Tầng~1 và thực thi job PySpark \textit{Storage → Processing} được kích hoạt qua các lệnh chuẩn sau:
+\begin{reportcode}[language=bash,emph={python,pytest}]
+# 1. Phụ trợ (ngoài ranh giới): sinh bảng mask tĩnh 453/1.891 ô Việt Nam
+.venv/bin/python scripts/build_vn_mask.py
+
+# 2. Phụ trợ (ngoài ranh giới): tải 36 tháng thô vào docs/data/raw/
+.venv/bin/python scripts/download_pm25.py --start-month 2023-01 --end-month 2025-12 --workers 4
+.venv/bin/python scripts/download_weather.py --start-month 2023-01 --end-month 2025-12 --workers 6
+
+# 3. Phần chuyên Storage -> Processing: chạy job PySpark toàn kỳ 36 tháng
+.venv/bin/python -m pm25_pipeline.cli --threshold 100.0 --min-hours 12 --shuffle-partitions 48
+
+# 4. Kiểm thử đơn vị và xuất tóm tắt kết quả
+.venv/bin/pytest -v
+.venv/bin/python scripts/benchmark_plot.py --top-n 10
+\end{reportcode}
+
+\subsection{Các sự cố kỹ thuật thực tế và phương án khắc phục}
+Ở bước chuẩn bị dữ liệu, các vấn đề gồm giới hạn phản hồi OPeNDAP, dịch tọa độ ven biển khi tải ERA5, khóa I/O HDF5 và biến thể tên tỉnh khi lập mặt nạ. Các vấn đề trực tiếp trong lõi xử lý gồm:
+\begin{enumerate}
+  \item \textbf{Lệch múi giờ khi thu thập \texttt{TimestampType} về driver Python:} Trên máy chạy múi giờ \path{Asia/Ho_Chi_Minh} (UTC+7), hàm \texttt{.collect()} chuyển \texttt{TimestampType} thành đối tượng \texttt{datetime} không kèm múi giờ theo giờ địa phương, khiến log báo cáo bị cộng nhầm 7 giờ khi nối chuỗi \texttt{"Z"}. Khắc phục bằng cách định dạng chuỗi mốc thời gian UTC trực tiếp trong Spark SQL bằng hàm \texttt{date\_format} với mẫu \path{yyyy-MM-dd'T'HH:mm:ss'Z'} và tính trục giờ bằng \texttt{sequence} trong Spark SQL trước khi đưa kết quả về Python.
+  \item \textbf{Môi trường thực thi của worker Python và bộ nhớ heap ghi Parquet:} Bổ sung gán tường minh \texttt{PYSPARK\_PYTHON = sys.executable}, đóng gói hàm giải mã thành hàm lồng độc lập bên trong \texttt{read\_raw\_geos\_cf}/\texttt{read\_raw\_era5} và nâng \texttt{spark.driver.memory} lên \texttt{4g} sau khi xuất hiện cảnh báo sử dụng heap khi ghi Parquet đồng thời.
+\end{enumerate}
