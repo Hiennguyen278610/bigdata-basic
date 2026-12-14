@@ -1,68 +1,60 @@
 \section{Hợp đồng dữ liệu đầu vào và đầu ra}
-Mọi tập dữ liệu đi qua ranh giới \textit{Storage → Processing} đều được định nghĩa bằng lược đồ tường minh (\texttt{StructType}) tại \texttt{src/pm25\_pipeline/schemas.py} nhằm loại bỏ rủi ro suy diễn kiểu ngầm định của Spark. Bảng~\ref{tab:data-contract} đặc tả chi tiết lược đồ, độ chi tiết khóa và đơn vị đo của các tập dữ liệu đầu vào, tham chiếu và đầu ra.
+Hệ thống khai báo lược đồ đầu vào bằng \textrm{StructType} và thứ tự cột đầu ra. Bộ đọc GEOS-CF có thể trả thêm \textrm{raw\_time\_utc} và \textrm{source\_file} khi truy vết. Job chính chỉ tạo bốn cột phục vụ xử lý gồm giờ UTC, vĩ độ, kinh độ và PM2.5. Bảng~\ref{tab:data-contract} đặc tả chi tiết lược đồ, độ chi tiết khóa và đơn vị đo của các tập dữ liệu đầu vào, tham chiếu và đầu ra.
 
 \begingroup
 \small
 \ReportTableStyle
-\begin{xltabular}{\linewidth}{@{}p{.20\linewidth}p{.22\linewidth}p{.15\linewidth}Y@{}}
-  \caption{Hợp đồng dữ liệu (Data Contract) của quy trình \textit{Storage → Processing}}
+\begin{longtable}{|L{.18\linewidth}|L{.22\linewidth}|L{.15\linewidth}|L{\dimexpr.45\linewidth-8\tabcolsep-5\arrayrulewidth\relax}|}
+  \caption{Lược đồ dữ liệu đầu vào và đầu ra}
   \label{tab:data-contract}\\
-  \toprule
-  \textbf{Tập dữ liệu} & \textbf{Tên cột} & \textbf{Kiểu dữ liệu} & \textbf{Ý nghĩa và ràng buộc} \\
-  \midrule
+  \hline
+  \textbf{Tập dữ liệu} & \textbf{Tên cột} & \textbf{Kiểu dữ liệu} & \textbf{Ý nghĩa và ràng buộc} \\ \hline
   \endfirsthead
 
-  \toprule
-  \textbf{Tập dữ liệu} & \textbf{Tên cột} & \textbf{Kiểu dữ liệu} & \textbf{Ý nghĩa và ràng buộc} \\
-  \midrule
+  \hline
+  \textbf{Tập dữ liệu} & \textbf{Tên cột} & \textbf{Kiểu dữ liệu} & \textbf{Ý nghĩa và ràng buộc} \\ \hline
   \endhead
 
-  \midrule
-  \multicolumn{4}{r@{}}{\footnotesize\textit{(Còn tiếp trang sau)}} \\
   \endfoot
 
-  \bottomrule
   \endlastfoot
 
-  Đầu vào PM2.5 thô (GEOS-CF) & \texttt{raw\_time\_utc}, \texttt{hour\_utc} & \texttt{Timestamp} & Thời điểm gốc (\texttt{:30Z}) và mốc giờ UTC đã quy về đầu giờ (\texttt{:00Z}). \\
-  & \texttt{lat}, \texttt{lon} & \texttt{Double} & Tọa độ tâm ô lưới 0,25° trong khung Tầng~1. \\
-  & \texttt{pm25\_raw\_ugm3} & \texttt{Double} & Nồng độ PM2.5 gốc (µg/m³); giá trị \(\ge 10^{14}\) hoặc \(< 0\) bị đánh dấu thiếu. \\
-  & \texttt{source\_file} & \texttt{String} & Tên tệp \texttt{.dods} gốc phục vụ truy vết. \\
-  \midrule
+  Đầu vào PM2.5 thô (GEOS-CF) & \textrm{raw\_time\_utc}, \textrm{hour\_utc} & \textrm{Timestamp} & Thời điểm gốc (\textrm{:30Z}) và mốc giờ UTC đã quy về đầu giờ (\textrm{:00Z}). \\ \hline
+  & \textrm{lat}, \textrm{lon} & \textrm{Double} & Tọa độ tâm ô lưới 0,25° trong khung Tầng~1. \\ \hline
+  & \textrm{pm25\_raw\_ugm3} & \textrm{Double} & Nồng độ PM2.5 gốc (µg/m³); giá trị \(\ge 10^{14}\) hoặc \(< 0\) bị đánh dấu thiếu. \\ \hline
+  & \textrm{source\_file} & \textrm{String} & Tên tệp \textrm{.dods} gốc phục vụ truy vết. \\ \hline
 
-  Đầu vào khí tượng thô (ERA5) & \texttt{hour\_utc} & \texttt{Timestamp} & Mốc giờ UTC (\texttt{:00Z}) giải mã từ \texttt{time} (giờ kể từ 1900-01-01). \\
-  & \texttt{lat}, \texttt{lon} & \texttt{Double} & Tọa độ tâm ô lưới 0,25° (lưu giảm dần theo vĩ độ). \\
-  & \texttt{t2m\_k}, \texttt{d2m\_k} & \texttt{Double} & Nhiệt độ 2~m và điểm sương 2~m theo Kelvin (K). \\
-  & \texttt{u10\_ms}, \texttt{v10\_ms} & \texttt{Double} & Thành phần vector gió 10~m theo hướng đông và hướng bắc (m/s). \\
-  & \texttt{blh\_m} & \texttt{Double} & Độ cao lớp biên khí quyển (m). \\
-  \midrule
+  Đầu vào khí tượng thô (ERA5) & \textrm{hour\_utc} & \textrm{Timestamp} & Mốc giờ UTC (\textrm{:00Z}) giải mã từ \textrm{time} (giờ kể từ 1900-01-01). \\ \hline
+  & \textrm{lat}, \textrm{lon} & \textrm{Double} & Tọa độ tâm ô lưới 0,25° (lưu giảm dần theo vĩ độ). \\ \hline
+  & \textrm{t2m\_k}, \textrm{d2m\_k} & \textrm{Double} & Nhiệt độ 2~m và điểm sương 2~m theo Kelvin (K). \\ \hline
+  & \textrm{u10\_ms}, \textrm{v10\_ms} & \textrm{Double} & Thành phần vector gió 10~m theo hướng đông và hướng bắc (m/s). \\ \hline
+  & \textrm{blh\_m} & \textrm{Double} & Độ cao lớp biên khí quyển (m). \\ \hline
 
-  Mặt nạ tĩnh (\texttt{vn\_grid\_mask}) & \texttt{grid\_id} & \texttt{String} & Mã định danh ô lưới duy nhất dạng \texttt{VN025\_21p25N\_105p50E}. \\
-  & \texttt{lat}, \texttt{lon}, \texttt{in\_vietnam} & \texttt{Double}, \texttt{Bool} & Tọa độ tâm lưới và cờ xác định ô nằm trong đất liền Việt Nam. \\
-  & \texttt{province\_name}, \texttt{region\_name} & \texttt{String} & Tên tỉnh/thành phố (63 đơn vị) và 6 vùng kinh tế--xã hội. \\
-  \midrule
+  Mặt nạ tĩnh (\textrm{vn\_grid\_mask}) & \textrm{grid\_id} & \textrm{String} & Mã định danh ô lưới duy nhất dạng \textrm{VN025\_21p25N\_105p50E}. \\ \hline
+  & \textrm{lat}, \textrm{lon}, \textrm{in\_vietnam} & \textrm{Double}, \textrm{Bool} & Tọa độ tâm lưới và cờ xác định ô nằm trong đất liền Việt Nam. \\ \hline
+  & \textrm{province\_name}, \textrm{region\_name} & \textrm{String} & Tên tỉnh/thành phố (63 đơn vị) và 6 vùng kinh tế-xã hội. \\ \hline
 
-  Đầu ra 1: Bảng theo giờ (\path{hourly_pm25_weather.parquet}) & \texttt{grid\_id}, \texttt{hour\_utc} & \texttt{String}, \texttt{Timestamp} & Khóa chính duy nhất trên trục giờ đầy đủ (\(453 \times 26.304 = 11.915.712\) dòng). \\
-  & \texttt{lat}, \texttt{lon}, \texttt{province\_name}, \texttt{region\_name} & \texttt{Double}, \texttt{String} & Thuộc tính không gian và hành chính gắn từ mặt nạ Tầng~2. \\
-  & \texttt{hour\_vn}, \texttt{year}, \texttt{month} & \texttt{String}, \texttt{Int} & Giờ Việt Nam (\texttt{UTC+7}) dạng ISO-8601; cột phân vùng \texttt{year/month}. \\
-  & \texttt{pm25\_ugm3}, \texttt{valid\_pm25\_count} & \texttt{Double}, \texttt{Int} & Nồng độ PM2.5 hợp lệ (µg/m³) và số mẫu hợp lệ trong giờ. \\
-  & \texttt{temp\_c}, \texttt{dewpoint\_c}, \texttt{rh\_pct} & \texttt{Double} & Nhiệt độ (°C), điểm sương (°C) và độ ẩm tương đối (\%). \\
-  & \texttt{wind\_speed\_ms}, \texttt{wind\_dir\_deg}, \texttt{blh\_m} & \texttt{Double} & Tốc độ gió (m/s), hướng gió khí tượng (0--360°) và BLH (m). \\
-  & \path{is_missing_pm25}, \path{is_missing_weather} & \texttt{Boolean} & Cờ đánh dấu giờ khuyết PM2.5 hoặc khuyết khí tượng. \\
-  \midrule
+  Đầu ra 1: Bảng theo giờ & \textrm{grid\_id}, \textrm{hour\_utc} & \textrm{String}, \textrm{Timestamp} & Khóa chính duy nhất trên trục giờ đầy đủ (\(453 \times 52.608 = 23.831.424\) dòng). \\ \hline
+  & \textrm{lat}, \textrm{lon}, \textrm{province\_name}, \textrm{region\_name} & \textrm{Double}, \textrm{String} & Thuộc tính không gian và hành chính gắn từ mặt nạ Tầng~2. \\ \hline
+  & \textrm{hour\_vn}, \textrm{year}, \textrm{month} & \textrm{String}, \textrm{Int} & Giờ Việt Nam (\textrm{UTC+7}) dạng ISO-8601; cột phân vùng \textrm{year/month}. \\ \hline
+  & \textrm{pm25\_ugm3}, \textrm{valid\_pm25\_count} & \textrm{Double}, \textrm{Int} & Nồng độ PM2.5 hợp lệ (µg/m³) và số mẫu hợp lệ trong giờ. \\ \hline
+  & \textrm{temp\_c}, \textrm{dewpoint\_c}, \textrm{rh\_pct} & \textrm{Double} & Nhiệt độ (°C), điểm sương (°C) và độ ẩm tương đối (\%). \\ \hline
+  & \textrm{wind\_speed\_ms}, \textrm{wind\_dir\_deg}, \textrm{blh\_m} & \textrm{Double} & Tốc độ gió (m/s), hướng gió khí tượng (0-360°) và BLH (m). \\ \hline
+  & \path{is_missing_pm25}, \path{is_missing_weather} & \textrm{Boolean} & Cờ thứ nhất đánh dấu thiếu PM2.5. Cờ thứ hai bật khi thiếu nhiệt độ, tốc độ gió hoặc BLH. \\ \hline
 
-  Đầu ra 2: Bảng đợt bụi cao (\path{high_pm25_episodes}) & \texttt{episode\_id}, \texttt{grid\_id} & \texttt{String} & Mã đợt định danh xác định từ \texttt{grid\_id} và giờ bắt đầu UTC. \\
-  & \texttt{start\_hour\_utc}, \texttt{end\_hour\_utc} & \texttt{Timestamp} & Giờ bắt đầu và giờ kết thúc (bao gồm) của chuỗi vượt ngưỡng (UTC). \\
-  & \texttt{start\_hour\_vn}, \texttt{end\_hour\_vn} & \texttt{String} & Mốc bắt đầu và kết thúc biểu diễn theo giờ Việt Nam (\texttt{+07:00}). \\
-  & \texttt{duration\_hours} & \texttt{Int} & Số giờ liên tiếp thỏa điều kiện (\(\ge 12\) giờ theo cấu hình mặc định). \\
-  & \texttt{max\_pm25\_ugm3}, \texttt{mean\_pm25\_ugm3} & \texttt{Double} & Nồng độ cực đại và trung bình trong suốt đợt (µg/m³). \\
-  & \path{mean_temp_c}, \path{mean_wind_speed_ms}, \path{mean_rh_pct}, \path{mean_blh_m} & \texttt{Double} & Trung bình các điều kiện khí tượng diễn ra đồng thời trong đợt. \\
-  & \path{touch_missing_boundary} & \texttt{Boolean} & Cờ \texttt{true} nếu biên đầu hoặc biên cuối của đợt tiếp giáp giờ thiếu PM2.5. \\
-\end{xltabular}
+  Đầu ra 2: Bảng đợt bụi cao & \textrm{episode\_id}, \textrm{grid\_id} & \textrm{String} & Mã đợt định danh xác định từ \textrm{grid\_id} và giờ bắt đầu UTC. \\ \hline
+  & \path{lat}, \path{lon}, \path{province_name}, \path{region_name} & \textrm{Double}, \textrm{String} & Tọa độ tâm ô, tên tỉnh và vùng của đợt. \\ \hline
+  & \textrm{start\_hour\_utc}, \textrm{end\_hour\_utc} & \textrm{Timestamp} & Giờ bắt đầu và giờ kết thúc (bao gồm) của chuỗi vượt ngưỡng (UTC). \\ \hline
+  & \textrm{start\_hour\_vn}, \textrm{end\_hour\_vn} & \textrm{String} & Mốc bắt đầu và kết thúc biểu diễn theo giờ Việt Nam (\textrm{+07:00}). \\ \hline
+  & \textrm{duration\_hours} & \textrm{Int} & Số giờ liên tiếp thỏa điều kiện (\(\ge 12\) giờ theo cấu hình mặc định). \\ \hline
+  & \textrm{max\_pm25\_ugm3}, \textrm{mean\_pm25\_ugm3} & \textrm{Double} & Nồng độ cực đại và trung bình trong suốt đợt (µg/m³). \\ \hline
+  & \path{mean_temp_c}, \path{mean_wind_speed_ms}, \path{mean_rh_pct}, \path{mean_blh_m} & \textrm{Double} & Trung bình các điều kiện khí tượng diễn ra đồng thời trong đợt. \\ \hline
+  & \path{touch_missing_boundary} & \textrm{Boolean} & Cờ \textrm{true} nếu biên đầu hoặc biên cuối của đợt tiếp giáp giờ thiếu PM2.5. \\ \hline
+\end{longtable}
 \endgroup
 
 \subsection{Ví dụ bản ghi giải mã và đầu ra}
-Hai giờ dưới đây thuộc ô Hà Nội \path{VN025_21p25N_105p50E} (21,25°B, 105,50°Đ), ngày 12/01/2025. PM2.5 được giải mã từ \path{geos_cf_pm25_2025_01_part1_d01_15.dods}, ERA5 từ \path{era5_sfc_2025_01.h5}. Các cột chọn lọc minh họa cách quy mốc \texttt{:30Z} về đầu giờ và đổi nhiệt độ từ Kelvin sang Celsius. Toàn bộ giá trị của hai dòng trích dẫn và đường dẫn tệp tương đối nằm trong \path{report_data_audit.json}.
+Hai giờ dưới đây thuộc ô Hà Nội \path{VN025_21p25N_105p50E} (21,25°B, 105,50°Đ), ngày 12/01/2025. PM2.5 được giải mã từ \path{geos_cf_pm25_2025_01_part1_d01_15.dods}, ERA5 từ \path{era5_sfc_2025_01.h5}. Các cột chọn lọc minh họa cách quy mốc \textrm{:30Z} về đầu giờ và đổi nhiệt độ từ Kelvin sang Celsius. Có thể đối chiếu hai dòng đầu ra theo mã ô và giờ UTC trong phân vùng tháng 01/2025.
 
 \begin{reportcode}
 GEOS-CF (.dods)   UTC raw   UTC key   PM2.5 (ug/m3)

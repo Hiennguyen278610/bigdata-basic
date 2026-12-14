@@ -1,4 +1,8 @@
+"""Đọc dữ liệu GEOS-CF, ERA5 và mặt nạ lưới từ máy cục bộ hoặc kho S3."""
+
 from datetime import datetime, timedelta, timezone
+from functools import partial
+import io
 import math
 import os
 from pathlib import Path
@@ -11,16 +15,17 @@ import numpy as np
 import pyarrow as pa
 from pyspark.sql import DataFrame, SparkSession
 
+from pm25_pipeline.storage import s3
 from pm25_pipeline.schemas import RAW_PM25_SCHEMA, RAW_WEATHER_SCHEMA, VN_MASK_SCHEMA
 
-# GrADS ordinal day corresponding to Unix epoch 1970-01-01T00:00:00Z
+# Số thứ tự ngày GrADS tại mốc Unix 01/01/1970 lúc 00:00 UTC.
 GRADS_UNIX_EPOCH_DAYS = 719164.0
-# Hours between 1900-01-01T00:00:00Z and 1970-01-01T00:00:00Z
+# Số giờ từ đầu năm 1900 đến đầu năm 1970 theo UTC.
 ERA5_UNIX_EPOCH_HOURS = 613608
 
 
 def grads_ordinal_to_utc(val: float) -> datetime:
-    """Convert GrADS fractional days ('days since 1-1-1 00:00:0.0') to UTC datetime."""
+    """Đổi số ngày GrADS, kể cả phần lẻ của ngày, thành thời điểm UTC."""
     whole = int(math.floor(val))
     frac = val - whole
     base_dt = datetime.fromordinal(whole - 1)
@@ -28,7 +33,20 @@ def grads_ordinal_to_utc(val: float) -> datetime:
     return (base_dt + timedelta(seconds=secs)).replace(tzinfo=timezone.utc)
 
 
-def _resolve_month_files(base_dir: Path, patterns: tuple[str, ...], months: Optional[Iterable[str]]) -> list[str]:
+def _resolve_month_files(base_dir: Path | str, patterns: tuple[str, ...], months: Optional[Iterable[str]]) -> list[str]:
+    """Liệt kê các tệp khớp mẫu và kỳ xử lý theo thứ tự đường dẫn.
+
+    Raises:
+        FileNotFoundError: Không có tệp phù hợp trong nguồn đã chọn.
+    """
+    if str(base_dir).startswith("s3://"):
+        prefix = str(base_dir).removeprefix("s3://").rstrip("/")
+        keys = {key for month in months or ["*"] for pattern in patterns
+                for key in s3().glob(f"{prefix}/{month}/{pattern}")}
+        if not keys:
+            raise FileNotFoundError(f"No raw objects in {base_dir} for {months}")
+        return sorted("s3://" + key for key in keys)
+    base_dir = Path(base_dir)
     files: list[Path] = []
     if months:
         for m in months:
@@ -46,7 +64,16 @@ def _resolve_month_files(base_dir: Path, patterns: tuple[str, ...], months: Opti
     return resolved
 
 
-def read_geos_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBatch]:
+def read_geos_batches(batches: Iterator[pa.RecordBatch], *, include_metadata: bool = True) -> Iterator[pa.RecordBatch]:
+    """Giải mã dữ liệu GEOS-CF theo từng lô trên tiến trình xử lý.
+
+    Args:
+        batches: Các lô Arrow có cột đầu tiên chứa đường dẫn tệp DODS.
+        include_metadata: Giữ thêm thời điểm gốc và tên tệp nguồn.
+
+    Yields:
+        Lô Arrow chứa giờ UTC, tọa độ và nồng độ PM2.5 thô.
+    """
     arrow_schema = pa.schema(
         [
             pa.field("raw_time_utc", pa.timestamp("us", tz="UTC"), nullable=False),
@@ -57,6 +84,9 @@ def read_geos_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
             pa.field("source_file", pa.string(), nullable=False),
         ]
     )
+
+    if not include_metadata:
+        arrow_schema = pa.schema(list(arrow_schema)[1:-1])
 
     dim_re = re.compile(
         r"\[time\s*=\s*(\d+)\]\[lev\s*=\s*(\d+)\]\[lat\s*=\s*(\d+)\]\[lon\s*=\s*(\d+)\]"
@@ -73,7 +103,7 @@ def read_geos_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
         for fp in batch.column(0).to_pylist():
             fname = os.path.basename(fp)
             if fp.endswith(".dods"):
-                raw_bytes = Path(fp).read_bytes()
+                raw_bytes = s3().cat_file(fp[5:]) if fp.startswith("s3://") else Path(fp).read_bytes()
                 hdr_bytes, body = raw_bytes.split(b"\nData:\n", 1)
                 m = dim_re.search(hdr_bytes.decode("ascii", errors="replace"))
                 if not m:
@@ -82,7 +112,7 @@ def read_geos_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
                 pos = 0
                 pm_raw, pos = _xdr_unpack(body, pos, ">f4")
                 times_raw, pos = _xdr_unpack(body, pos, ">f8")
-                _, pos = _xdr_unpack(body, pos, ">f8")  # lev
+                _, pos = _xdr_unpack(body, pos, ">f8")  # Đọc qua chiều độ cao (lev) để đến mảng tọa độ.
                 lats_raw, pos = _xdr_unpack(body, pos, ">f8")
                 lons_raw, pos = _xdr_unpack(body, pos, ">f8")
                 pm_3d = pm_raw.astype(np.float64).reshape((n_t, n_lat, n_lon))
@@ -90,7 +120,7 @@ def read_geos_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
                 lats_arr = np.round(lats_raw.astype(np.float64), 4)
                 lons_arr = np.round(lons_raw.astype(np.float64), 4)
             else:
-                with open(fp, "r", encoding="utf-8") as fh:
+                with (s3().open(fp[5:], "rt") if fp.startswith("s3://") else open(fp, encoding="utf-8")) as fh:
                     lines = [ln.strip() for ln in fh if ln.strip()]
                 dims = [int(x.strip("[]")) for x in lines[0].split(",", 1)[1].strip().split("][")]
                 n_t, _, n_lat, n_lon = dims
@@ -129,38 +159,50 @@ def read_geos_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
             for t0 in range(0, n_t, step):
                 t1 = min(t0 + step, n_t)
                 k = t1 - t0
-                raw_us = np.repeat(raw_sec[t0:t1] * 1_000_000, n_cells)
                 hr_us = np.repeat(hour_sec[t0:t1] * 1_000_000, n_cells)
                 la_col = np.tile(lat_cell, k)
                 lo_col = np.tile(lon_cell, k)
                 pm_col = pm_3d[t0:t1].ravel()
                 nan_mask = np.isnan(pm_col)
-                yield pa.RecordBatch.from_arrays(
-                    [
-                        pa.array(raw_us, type=pa.timestamp("us", tz="UTC")),
-                        pa.array(hr_us, type=pa.timestamp("us", tz="UTC")),
-                        pa.array(la_col, type=pa.float64()),
-                        pa.array(lo_col, type=pa.float64()),
-                        pa.array(pm_col, mask=nan_mask, type=pa.float64()),
-                        pa.array([fname] * (k * n_cells), type=pa.string()),
-                    ],
-                    schema=arrow_schema,
-                )
+                arrays = [
+                    pa.array(hr_us, type=pa.timestamp("us", tz="UTC")),
+                    pa.array(la_col, type=pa.float64()),
+                    pa.array(lo_col, type=pa.float64()),
+                    pa.array(pm_col, mask=nan_mask, type=pa.float64()),
+                ]
+                if include_metadata:
+                    raw_us = np.repeat(raw_sec[t0:t1] * 1_000_000, n_cells)
+                    arrays.insert(0, pa.array(raw_us, type=pa.timestamp("us", tz="UTC")))
+                    arrays.append(pa.array([fname] * (k * n_cells), type=pa.string()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=arrow_schema)
 
 
 def read_raw_geos_cf(
     spark: SparkSession,
-    raw_geos_dir: Path,
+    raw_geos_dir: Path | str,
     months: Optional[Iterable[str]] = None,
+    *,
+    include_metadata: bool = True,
 ) -> DataFrame:
-    """Read raw NASA GEOS-CF 4D OPeNDAP binary (.dods) or ASCII (.dods.txt) files via vectorized Arrow batches."""
+    """Đọc GEOS-CF dạng nhị phân (.dods) hoặc văn bản (.dods.txt) vào Spark.
+
+    Đặt include_metadata thành False để bỏ hai cột raw_time_utc và source_file.
+    """
     files = _resolve_month_files(raw_geos_dir, ("*.dods", "*.dods.txt"), months)
     file_df = spark.createDataFrame([(fp,) for fp in files], ["file_path"]).repartition(len(files))
 
-    return file_df.mapInArrow(read_geos_batches, schema=RAW_PM25_SCHEMA)
+    schema = RAW_PM25_SCHEMA if include_metadata else RAW_PM25_SCHEMA[1:-1]
+    reader = partial(read_geos_batches, include_metadata=include_metadata)
+    return file_df.mapInArrow(reader, schema=schema)
 
 
 def read_era5_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBatch]:
+    """Đọc các tệp ERA5 dạng HDF5 từ đường dẫn trong cột đầu của mỗi lô Arrow.
+
+    Yields:
+        Lô Arrow gồm giờ UTC, tọa độ, nhiệt độ, điểm sương, hai thành phần
+        gió và độ cao lớp biên.
+    """
     arrow_schema = pa.schema(
         [
             pa.field("hour_utc", pa.timestamp("us", tz="UTC"), nullable=False),
@@ -176,7 +218,8 @@ def read_era5_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
 
     for batch in batches:
         for fp in batch.column(0).to_pylist():
-            with h5py.File(fp, "r") as hf:
+            source = io.BytesIO(s3().cat_file(fp[5:])) if fp.startswith("s3://") else fp
+            with h5py.File(source, "r") as hf:
                 time_h = hf["time"][:].astype(np.int64)
                 lats_arr = np.round(hf["latitude"][:].astype(np.float64), 4)
                 lons_arr = np.round(hf["longitude"][:].astype(np.float64), 4)
@@ -222,20 +265,23 @@ def read_era5_batches(batches: Iterator[pa.RecordBatch]) -> Iterator[pa.RecordBa
 
 def read_raw_era5(
     spark: SparkSession,
-    raw_era5_dir: Path,
+    raw_era5_dir: Path | str,
     months: Optional[Iterable[str]] = None,
 ) -> DataFrame:
-    """Read raw NSF-NCAR Copernicus ERA5 HDF5 (.h5) files from Storage via vectorized Arrow batches."""
+    """Đọc các tệp khí tượng ERA5 dạng HDF5 vào Spark qua các lô Arrow."""
     files = _resolve_month_files(raw_era5_dir, ("*.h5",), months)
     file_df = spark.createDataFrame([(fp,) for fp in files], ["file_path"]).repartition(len(files))
 
     return file_df.mapInArrow(read_era5_batches, schema=RAW_WEATHER_SCHEMA)
 
 
-def read_vn_grid_mask(spark: SparkSession, vn_mask_path: Path) -> DataFrame:
-    """Read static Vietnam 0.25-deg grid boundary lookup table from Storage."""
+def read_vn_grid_mask(spark: SparkSession, vn_mask_path: Path | str) -> DataFrame:
+    """Đọc mặt nạ lưới dạng CSV theo lược đồ cố định từ máy cục bộ hoặc S3."""
+    if str(vn_mask_path).startswith("s3://"):
+        return spark.read.option("header", True).schema(VN_MASK_SCHEMA).csv(str(vn_mask_path).replace("s3://", "s3a://", 1))
+    vn_mask_path = Path(vn_mask_path)
     if not vn_mask_path.exists():
         raise FileNotFoundError(
-            f"Vietnam grid mask not found at {vn_mask_path}. Run scripts/build_vn_mask.py first."
+            f"Vietnam grid mask not found at {vn_mask_path}. Run scripts/data/build_vn_mask.py first."
         )
     return spark.read.option("header", True).schema(VN_MASK_SCHEMA).csv(str(vn_mask_path.resolve()))

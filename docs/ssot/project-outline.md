@@ -35,13 +35,14 @@ bigdata-basic/
 │       └── cli.py              # Entrypoint chạy Spark job từ raw/ → clean/
 │
 ├── scripts/                    # [PHẦN PHỤ TRỢ - NGOÀI RANH GIỚI]
-│   ├── download_pm25.py        # Tải NASA GEOS-CF .dods + cắt khung chữ nhật (Tầng 1) → raw/
-│   ├── download_weather.py     # Tải NSF-NCAR ERA5 .h5 + cắt khung chữ nhật (Tầng 1) → raw/
-│   ├── build_vn_mask.py        # Tạo bảng tra tĩnh tọa độ thuộc Việt Nam từ GeoJSON
-│   └── benchmark_plot.py       # Tổng hợp hiệu năng / trích top đợt bụi cho báo cáo
+│   ├── data/                   # Giải nén, tải dữ liệu và dựng mặt nạ
+│   ├── cluster/                # Thí nghiệm Spark Standalone, MinIO và Pandas
+│   └── report/                 # Kiểm toán và dựng bản đồ
+├── archive/benchmarks/         # Benchmark cục bộ của Phụ lục D
 │
 ├── tests/                      # Kiểm thử tính đúng trên bộ mẫu nhỏ tính tay
-│   └── test_pipeline.py
+│   ├── test_pipeline.py
+│   └── test_scripts.py
 └── docs/
     ├── data/
     │   ├── raw/                # Ranh giới ĐẦU VÀO của src/ (Storage thô)
@@ -60,6 +61,6 @@ bigdata-basic/
 
 2. **`scripts/` đóng vai công cụ phụ trợ ngoài ranh giới:**
    - Giả lập khâu thượng nguồn (`Sources → Ingestion → Storage`) để nhóm tự chủ dữ liệu đầu vào khi chạy độc lập.
-   - **Cắt lưới Tầng 1 (khung chữ nhật Bounding Box)** đặt tại `scripts/download_*.py`: lưu **nguyên trạng** các biến vật lý gốc của vùng khung bao Việt Nam vào `docs/data/raw/`.
+   - **Cắt lưới Tầng 1 (khung chữ nhật Bounding Box)** đặt tại `scripts/data/download_*.py`: lưu **nguyên trạng** các biến vật lý gốc của vùng khung bao Việt Nam vào `docs/data/raw/`.
 
 [Yêu cầu bắt buộc của học phần](required.json) · [Hồ sơ cần nộp](submission.json)

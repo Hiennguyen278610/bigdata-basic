@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Auxiliary benchmark script: measure Storage -> Processing PySpark scaling (1m, 6m, 12m, 36m)
-and extract 36-month regional/seasonal/meteorological summary statistics for the report.
+"""Đo Spark với các kỳ 1, 6, 12 tháng và tổng hợp số liệu cho báo cáo.
+
+Mốc 36 tháng dùng kết quả của lần chạy toàn kỳ đã lưu trước đó.
 """
 
 import json
@@ -77,7 +78,6 @@ def run_scale_levels() -> list[dict]:
         finally:
             shutil.rmtree(tmp_clean, ignore_errors=True)
 
-    # Append already-completed 36-month full run from docs/data/clean/metrics/run_report.json
     full_report = json.loads(Path("docs/data/clean/metrics/run_report.json").read_text(encoding="utf-8"))
     raw_rows_36 = full_report["raw_input"]["pm25_raw_rows"] + full_report["raw_input"]["weather_raw_rows"]
     raw_mb_36 = round(dir_size_mb(raw_geos, None) + dir_size_mb(raw_era5, None), 2)
@@ -216,6 +216,14 @@ def extract_36m_summary() -> dict:
 
 
 def main() -> None:
+    report = json.loads(Path("docs/data/clean/metrics/run_report.json").read_text())
+    hourly = report["clean_hourly"]
+    expected = {f"{year}-{month:02d}" for year in range(2023, 2026) for month in range(1, 13)}
+    if (hourly["start_hour_utc"] != "2023-01-01T00:00:00Z"
+            or hourly["end_hour_utc"] != "2025-12-31T23:00:00Z"
+            or any({p.name for p in Path("docs/data/raw", source).iterdir() if p.is_dir()} != expected
+                   for source in ("era5", "geos_cf"))):
+        raise SystemExit("Archive benchmark requires isolated 2023-2025 raw and clean data.")
     bench = run_scale_levels()
     summary = extract_36m_summary()
 

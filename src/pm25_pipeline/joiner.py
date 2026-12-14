@@ -1,3 +1,5 @@
+"""Ghép dữ liệu bụi và khí tượng trên cùng lưới thời gian."""
+
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -10,23 +12,31 @@ def build_hourly_table(
     weather_vn_df: DataFrame,
     vn_land_mask_df: DataFrame,
 ) -> DataFrame:
-    """Build complete hourly grid spine for Vietnam cells and left-join PM2.5 + meteorology."""
-    bounds_df = (
+    """Tạo một dòng cho mỗi cặp ô lưới và giờ UTC trong kỳ xử lý.
+
+    Khoảng giờ bao gồm mốc sớm nhất và muộn nhất của cả hai nguồn sau lọc.
+    Phép ghép trái giữ lại cả những giờ thiếu dữ liệu để kiểm toán độ phủ.
+
+    Raises:
+        ValueError: Cả hai nguồn đều không có mốc giờ sau khi lọc.
+    """
+    bounds = (
         pm25_vn_df.select("hour_utc")
         .unionByName(weather_vn_df.select("hour_utc"))
         .agg(
-            F.min("hour_utc").alias("min_h"),
-            F.max("hour_utc").alias("max_h"),
+            F.min("hour_utc").cast("long").alias("min_h"),
+            F.max("hour_utc").cast("long").alias("max_h"),
         )
+        .first()
     )
-    if bounds_df.filter(F.col("min_h").isNotNull()).count() == 0:
+    if bounds.min_h is None:
         raise ValueError("Cannot build hourly spine: both PM2.5 and weather datasets are empty after masking.")
 
-    hours_df = bounds_df.select(
-        F.explode(F.sequence(F.col("min_h"), F.col("max_h"), F.expr("INTERVAL 1 HOUR"))).alias("hour_utc")
+    # Dùng giây Unix để múi giờ của driver không làm lệch hai mốc UTC.
+    hours_df = spark.range(bounds.min_h, bounds.max_h + 1, 3600).select(
+        F.col("id").cast("timestamp").alias("hour_utc")
     )
 
-    # Complete (grid_id x hour_utc) spine preserves missing hours explicitly for coverage auditing
     spine_df = hours_df.crossJoin(F.broadcast(vn_land_mask_df))
 
     pm_cols = pm25_vn_df.select("grid_id", "hour_utc", "pm25_ugm3", "valid_pm25_count")

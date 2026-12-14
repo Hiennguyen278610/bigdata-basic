@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auxiliary upstream downloader (Tier-1 Bounding Box): NASA GEOS-CF v1 binary OPeNDAP (.dods) -> docs/data/raw/geos_cf/."""
+"""Tải dữ liệu PM2.5 của NASA GEOS-CF v1 qua OPeNDAP ở dạng DODS nhị phân."""
 
 import argparse
 import calendar
@@ -13,11 +13,11 @@ import requests
 OPENDAP_DODS_BASE = "https://opendap.nccs.nasa.gov/dods/gmao/geos-cf/assim/chm_tavg_1hr_g1440x721_v1.dods"
 EPOCH_START_UTC = datetime(2018, 1, 1, 0, 30, tzinfo=timezone.utc)
 
-# Tier-1 Vietnam Bounding Box: lat 8.5..23.5N (61 pts, idx 394..454), lon 102.0..109.5E (31 pts, idx 1128..1158)
+# Lưới GEOS-CF trong khung tải có 61 vĩ độ từ 8,5 đến 23,5°B và 31 kinh độ từ 102 đến 109,5°Đ.
 LAT_START_IDX, LAT_END_IDX = 394, 454
 LON_START_IDX, LON_END_IDX = 1128, 1158
-N_LAT = LAT_END_IDX - LAT_START_IDX + 1  # 61
-N_LON = LON_END_IDX - LON_START_IDX + 1  # 31
+N_LAT = LAT_END_IDX - LAT_START_IDX + 1
+N_LON = LON_END_IDX - LON_START_IDX + 1
 
 
 def iter_months(start_ym: str, end_ym: str) -> list[tuple[int, int]]:
@@ -63,7 +63,12 @@ def validate_dods_bytes(raw_bytes: bytes, n_hours: int) -> bool:
 
 
 def month_halves(year: int, month: int) -> list[tuple[str, int, int, int]]:
-    """Split each month into two ~15-day halves (~2.6 MB each) to stay well below GDS buffer limits."""
+    """Chia tháng thành hai phần để tránh vượt giới hạn bộ đệm của máy chủ.
+
+    Returns:
+        Danh sách các bộ gồm nhãn, chỉ số giờ đầu, chỉ số giờ cuối và số giờ.
+        Phần đầu kết thúc vào ngày 15, phần sau bắt đầu từ ngày 16.
+    """
     last_day = calendar.monthrange(year, month)[1]
     halves = [
         ("part1_d01_15", 1, 15),

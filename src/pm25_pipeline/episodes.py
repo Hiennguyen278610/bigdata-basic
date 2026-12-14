@@ -1,3 +1,5 @@
+"""Nhận diện các đợt PM2.5 cao theo từng ô lưới."""
+
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
@@ -9,7 +11,17 @@ def detect_high_pm25_episodes(
     threshold_ugm3: float = 100.0,
     min_hours: int = 12,
 ) -> DataFrame:
-    """Detect consecutive high-PM2.5 episodes per grid cell using Spark Window functions."""
+    """Gom các giờ liên tiếp có PM2.5 đạt hoặc vượt ngưỡng thành từng đợt.
+
+    Args:
+        hourly_df: Bảng có đúng một dòng cho mỗi ô và mỗi giờ, kể cả giờ thiếu.
+        threshold_ugm3: Ngưỡng nồng độ PM2.5 theo µg/m³.
+        min_hours: Số giờ liên tiếp tối thiểu của một đợt.
+
+    Returns:
+        Bảng có một dòng cho mỗi đợt đủ dài. Giờ thiếu PM2.5 ngắt chuỗi
+        và được ghi nhận qua cờ touch_missing_boundary nếu nằm sát đợt.
+    """
     w_ord = Window.partitionBy("grid_id").orderBy("hour_utc")
     w_cum = w_ord.rowsBetween(Window.unboundedPreceding, Window.currentRow)
 

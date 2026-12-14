@@ -3,7 +3,7 @@
 \addchaptertocentry{}{Phụ lục}
 
 \section*{A. Bản đồ mã nguồn và hướng dẫn tái lập nhanh}
-Cấu trúc dự án và vị trí các tập lệnh đối chiếu được liệt kê dưới đây. [URL repo và mã commit sẽ bổ sung khi nộp]
+Cấu trúc dự án và vị trí các tập lệnh đối chiếu được liệt kê dưới đây. Mã nguồn dự án tại \url{https://github.com/Hiennguyen278610/bigdata-basic}.
 
 \begin{reportcode}[language=bash]
 bigdata-basic/
@@ -15,32 +15,64 @@ bigdata-basic/
 |   |-- transforms.py, joiner.py   # Đổi đơn vị, lọc mặt nạ và ghép trục giờ
 |   |-- episodes.py, quality.py    # Nhận diện đợt và kiểm toán chất lượng
 |   \-- cli.py                     # Chạy pipeline từ dòng lệnh
-|-- scripts/                       # Chuẩn bị dữ liệu và thực nghiệm bổ sung
-|   |-- build_vn_mask.py           # Tạo mặt nạ ô lưới đất liền
-|   |-- download_pm25.py           # Tải dữ liệu GEOS-CF Tầng 1
-|   |-- download_weather.py        # Tải dữ liệu ERA5 Tầng 1
-|   |-- benchmark_plot.py          # In tóm tắt và các đợt kéo dài nhất
-|   |-- run_scale_benchmark.py     # Đo theo quy mô tải
-|   |-- run_resource_benchmark.py  # Đo theo số luồng Spark
-|   |-- run_pandas_baseline.py     # Đo bản đơn luồng Pandas/NumPy
-|   |-- run_repeat_memory_benchmarks.py  # Đo lặp và áp trần RAM
-|   |-- run_episode_sensitivity.py # Đo độ nhạy quy tắc nhận diện đợt
-|   |-- audit_regional_episodes.py # Tính P95, ngày có đợt và sự kiện theo vùng
-|   \-- audit_report_data.py       # Đối chiếu P95, đếm ngày và trích mẫu
-|-- tests/test_pipeline.py         # Kiểm thử trên mẫu tính tay
+|-- deploy/spark-cluster/          # Docker Compose, image, History Server
+|-- scripts/
+|   |-- data/                      # Chuẩn bị dữ liệu
+|   |   |-- unpack_data.py, build_vn_mask.py
+|   |   \-- download_pm25.py, download_weather.py
+|   |-- cluster/                   # Đo cụm và đối chiếu
+|   |   |-- upload_raw.py, event_log.py
+|   |   \-- benchmark.py, experiments.py, pandas_baseline.py
+|   \-- report/                    # Kiểm toán và dựng bản đồ
+|       \-- audit.py, build_maps.py
+|-- archive/benchmarks/            # Phép đo lịch sử ở Phụ lục D
+|-- tests/                         # Kiểm thử pipeline và công cụ phụ trợ
 \-- docs/
     |-- data/                      # Tệp thô, tệp tham chiếu và đầu ra sạch
     |-- ssot/                      # Đặc tả và đề cương
     \-- report/                    # Mã nguồn báo cáo XeLaTeX
 \end{reportcode}
 
-Chạy từ thư mục gốc dự án sau khi đã cài phụ thuộc. Có thể chọn tháng bằng \texttt{--months}, ví dụ \texttt{2025-01}.
+Kiểm toán đọc kỳ UTC từ nhật ký của bộ sạch. Kết quả gồm thống kê năm, tháng, vùng, tỉnh, độ nhạy và các sự kiện liên thông. Phụ lục D ghi riêng kỳ đo của từng thí nghiệm.
 
+Tải dữ liệu từ \href{https://github.com/Hiennguyen278610/bigdata-basic/releases/tag/data-2020-2025}{GitHub Release 2020-2025} bằng tài khoản có quyền đọc kho. Tệp \textrm{bigdata-basic-data.zip} chứa 144 tệp DODS, 72 tệp HDF5 và mặt nạ lưới. SHA-256 của tệp đầu vào là
+\path{87b28c2df6caf42a682181e3488beaada2a436f82d26dee9b728ec48638f9bd8}.
+Tệp \textrm{bigdata-basic-clean.zip} chứa kết quả 72 tháng để đối chiếu. SHA-256 của tệp này là
+\path{2cd3e457a48f42a2ea5015ae3c7aab46d44dae606cb87949e89b07e59c6c1637}.
+Bộ biển đảo tháng 12/2025 nằm riêng trong \textrm{land-sea-2025-12.zip}. Các mã kiểm tra và lệnh giải nén từng bộ nằm trong README của dự án.
+
+Từ gốc dự án, chạy các lệnh sau với Python, Java và \textrm{uv} theo Bảng~\ref{tab:env}. Dùng thư mục giải nén riêng để giữ bộ kết quả đang có.
+
+\clearpage
 \begin{reportcode}[language=bash,emph={python,pytest}]
-.venv/bin/python -m pm25_pipeline.cli \
-  --threshold 100.0 --min-hours 12 --shuffle-partitions 48
+uv sync --locked --extra dev
+sha256sum -c docs/data-2020-2025.sha256
+python3 scripts/data/unpack_data.py --data-dir docs/data/replay-input
+uv run python -m pm25_pipeline.cli \
+  --raw-geos-dir docs/data/replay-input/raw/geos_cf \
+  --raw-era5-dir docs/data/replay-input/raw/era5 \
+  --vn-mask-path docs/data/replay-input/reference/vn_grid_mask.csv \
+  --clean-dir docs/data/replay-output --spark-master 'local[4]' \
+  --threshold 100 --min-hours 12 --shuffle-partitions 16
+.venv/bin/python scripts/report/audit.py --clean-dir docs/data/replay-output \
+  --mask docs/data/replay-input/reference/vn_grid_mask.csv \
+  --trace-raw docs/data/replay-input/raw
 .venv/bin/python -m pytest
 \end{reportcode}
+
+Để chạy cụm 36 tháng, đặt dữ liệu ở \path{docs/data/raw/} và \path{docs/data/reference/}, tạo \path{deploy/spark-cluster/.env}, chuẩn bị JAR và image theo \path{deploy/spark-cluster/README.md}. Từ gốc dự án, chạy các lệnh sau. Thí nghiệm M và F dùng cùng lệnh cuối với \textrm{-{}-experiment memory} hoặc \textrm{-{}-experiment failure}.
+
+\begin{reportcode}[language=bash,breaklines=true]
+docker compose -f deploy/spark-cluster/docker-compose.yml up -d minio spark-master spark-history
+until curl -fsS http://127.0.0.1:19000/minio/health/ready; do sleep 1; done
+docker compose -f deploy/spark-cluster/docker-compose.yml run --rm init-buckets python /app/upload_raw.py --months 36
+. deploy/spark-cluster/.env
+export AWS_ACCESS_KEY_ID=pm25local AWS_SECRET_ACCESS_KEY="$MINIO_PASSWORD" MINIO_ENDPOINT=127.0.0.1:19000
+.venv/bin/python scripts/cluster/experiments.py --experiment scale --local-clean docs/data/clean
+\end{reportcode}
+Dữ liệu đối chiếu phải có đủ 36 tháng. Kỳ 2023-2025 cho 11.915.712 dòng giờ và 38.990 đợt. Kỳ 2020-2025 cho 23.831.424 dòng giờ và 78.584 đợt.
+
+Lượt mở rộng 12/2025 dùng \path{scripts/data/build_vn_mask.py} với PDF danh mục địa danh và tệp HDF5 ERA5 mở rộng. Lệnh dựng mặt nạ, chạy pipeline và tạo bản đồ nằm trong \path{docs/data/experiments/land-sea-2025-12/README.md}.
 
 \section*{B. Bảng phân công và đóng góp thực hiện}
 Đồ án được thực hiện cá nhân theo thông tin đăng ký học phần tại Bảng~\ref{tab:contribution}.
@@ -50,28 +82,31 @@ Chạy từ thư mục gốc dự án sau khi đã cài phụ thuộc. Có thể
 \renewcommand*{\theHtable}{appendix.B.\arabic{table}}
 \begin{table}[htbp]
   \centering
-  \caption{Bảng phân công công việc và minh chứng đóng góp}
+  \caption{Phân công công việc}
   \label{tab:contribution}
   \small
   \ReportTableStyle
-  \begin{tabularx}{\linewidth}{@{}p{.17\linewidth}p{.20\linewidth}Y r@{}}
-    \toprule
-    \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Phạm vi công việc và minh chứng} & \textbf{Tỷ lệ} \\
-    \midrule
-    \StudentId & \StudentName & Phụ trách cá nhân việc lựa chọn dữ liệu, xây dựng pipeline, kiểm tra kết quả, thực nghiệm và nộp báo cáo. Phần công việc có AI tham gia được ghi tại Phụ lục C. & 100\% \\
-    \bottomrule
+  \begin{tabularx}{\linewidth}{|L{.17\linewidth}|L{.20\linewidth}|Y|r|}
+    \hline
+    \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Phạm vi công việc và minh chứng} & \textbf{Tỷ lệ} \\ \hline
+    \StudentId & \StudentName & Phụ trách cá nhân việc lựa chọn dữ liệu, xây dựng pipeline, kiểm tra kết quả, thực nghiệm và nộp báo cáo. Phần công việc có AI tham gia được ghi tại Phụ lục C. & 100\% \\ \hline
   \end{tabularx}
 \end{table}
 
+\clearpage
 \section*{C. Ghi nhận sử dụng công cụ AI và kiểm chứng học thuật}
 Tôi sử dụng Google Antigravity để khảo sát cách truy cập OPeNDAP và HDF5 qua HTTP Range, gợi ý tổ chức mã PySpark/Arrow, hỗ trợ gỡ lỗi HDF5, múi giờ và tên tỉnh, và định dạng LaTeX, PGFPlots. Phạm vi mã hoặc tài liệu do Antigravity trực tiếp tạo ở giai đoạn đầu chưa được xác định đầy đủ.
 
-Codex tham gia trực tiếp vào các công việc sau:
-\begin{itemize}
+Codex thực hiện các công việc sau.
+\begin{itemize}\setlength{\itemsep}{1pt}
   \item Viết mã bản đối chiếu Pandas/NumPy đơn luồng, đo hiệu năng theo tải, số luồng và trần RAM, quét độ nhạy, kiểm tra phân vị và thống kê đợt theo vùng. Chỉnh bộ đọc để dùng chung phần giải mã tệp thô.
-  \item Chạy phép đo, giải mã và trích bản ghi mẫu, tính lại phân vị và chỉ số ngày, gộp các đợt kề nhau theo không gian--thời gian, phân tích log, chụp giao diện Spark và chạy bộ kiểm thử. Gỡ lỗi trong quá trình thực nghiệm và biên dịch.
+  \item Chạy phép đo, giải mã và trích bản ghi mẫu, tính lại phân vị và chỉ số ngày, gộp các đợt kề nhau theo không gian-thời gian, phân tích log, chụp giao diện Spark và chạy bộ kiểm thử. Gỡ lỗi trong quá trình thực nghiệm và biên dịch.
+  \item Triển khai Spark Standalone và MinIO, chạy thí nghiệm theo tải, trần RAM và mất worker, đối chiếu event log và Parquet local (Mục~\ref{sec:standalone}).
+  \item Dựng mặt nạ mở rộng theo địa danh biển đảo, chạy thử tháng 12/2025 và vẽ bản đồ từ dữ liệu đã lọc. Đối chiếu số liệu và liên kết trích dẫn trong PDF.
   \item Soạn và sửa đáng kể nội dung báo cáo, gồm tóm tắt, phương pháp, thảo luận và diễn giải kết quả. Chỉnh LaTeX, dàn trang, tạo bảng, biểu đồ và khối mã, rồi biên dịch PDF.
 \end{itemize}
-Các tệp JSON trong \path{docs/data/clean/metrics/}, mã thực nghiệm và PDF lưu kết quả của các lần chạy và là tài liệu đối chiếu cho nội dung khai báo này.
+Minh chứng gồm mã thực nghiệm, PDF và JSON tại \path{docs/data/clean/metrics/}.
 
-\noindent [SINH VIÊN XÁC NHẬN]
+\noindent Xác nhận của sinh viên đứng tên báo cáo \hrulefill
+
+\input{pages/appendix_d_benchmarks}

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Auxiliary script (outside Storage -> Processing): build static Vietnam 0.25-deg grid mask."""
+"""Tạo mặt nạ đất liền Việt Nam hoặc bổ sung ô đại diện cho các địa danh biển đảo."""
 
 import argparse
+from collections import Counter
+import math
+import re
+import subprocess
 import csv
 import json
 from pathlib import Path
@@ -127,6 +131,7 @@ def ensure_geojson(geojson_path: Path) -> dict:
 
 
 def build_mask(geojson_path: Path, out_csv_path: Path) -> None:
+    """Xác định tỉnh và vùng theo tâm mỗi ô lưới rồi ghi mặt nạ dạng CSV."""
     gj = ensure_geojson(geojson_path)
     provs = []
     for feat in gj["features"]:
@@ -137,8 +142,8 @@ def build_mask(geojson_path: Path, out_csv_path: Path) -> None:
         ys = [pt[1] for poly in polys for pt in poly[0]]
         provs.append((raw_name, (min(xs), min(ys), max(xs), max(ys)), geom))
 
-    lats = [round(8.5 + 0.25 * i, 2) for i in range(61)]  # 8.5 .. 23.5
-    lons = [round(102.0 + 0.25 * j, 2) for j in range(31)]  # 102.0 .. 109.5
+    lats = [round(8.5 + 0.25 * i, 2) for i in range(61)]
+    lons = [round(102.0 + 0.25 * j, 2) for j in range(31)]
 
     out_csv_path.parent.mkdir(parents=True, exist_ok=True)
     in_vn_count = 0
@@ -165,20 +170,104 @@ def build_mask(geojson_path: Path, out_csv_path: Path) -> None:
     )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate static 0.25-deg Vietnam land grid mask.")
-    parser.add_argument(
-        "--geojson",
-        type=Path,
-        default=Path("docs/data/reference/vn_adm1.geojson"),
-    )
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=Path("docs/data/reference/vn_grid_mask.csv"),
-    )
+DMS = re.compile(r"""(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2})\s*(?:''|″|")""")
+FIELDS = ["grid_id", "lat", "lon", "in_vietnam", "province_name", "region_name"]
+
+
+def read_locations(pdf):
+    extracted = subprocess.run(
+        ["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, check=True
+    ).stdout
+    points = []
+    for line in extracted.splitlines():
+        if line.count("°") < 2:
+            continue
+        pairs = DMS.findall(line)
+        if len(pairs) != 2:
+            raise ValueError(f"Cannot parse gazetteer coordinates: {line.strip()}")
+        points.append(tuple(int(d) + int(m) / 60 + int(s) / 3600 for d, m, s in pairs))
+    if not points or any(not (0 <= lat <= 30 and 100 <= lon <= 120) for lat, lon in points):
+        raise ValueError("No usable Vietnam marine gazetteer coordinates")
+    transformed = subprocess.run(
+        ["cs2cs", "-f", "%.9f", "EPSG:4756", "EPSG:4326"],
+        input="".join(f"{lat:.10f} {lon:.10f}\n" for lat, lon in points),
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    positions = [tuple(float(value) for value in row.split()[:2]) for row in transformed.splitlines()]
+    if len(positions) != len(points):
+        raise ValueError("Incomplete coordinate conversion")
+    return positions
+
+
+def nearest_grid_cell(lat, lon):
+    return math.floor(lat * 4 + .5) / 4, math.floor(lon * 4 + .5) / 4
+
+
+def extend_mask(args):
+    """Bổ sung các ô gần tọa độ địa danh nhất vào mặt nạ trên lưới mở rộng."""
+    import h5py
+
+    with h5py.File(args.era5, "r") as dataset:
+        grid = sorted((float(lat), float(lon)) for lat in dataset["latitude"][:] for lon in dataset["longitude"][:])
+    with args.base_mask.open(newline="", encoding="utf-8") as source:
+        land = {(float(row["lat"]), float(row["lon"])): row
+                for row in csv.DictReader(source) if row["in_vietnam"].lower() == "true"}
+    locations = read_locations(args.gazetteer)
+    targets = Counter(nearest_grid_cell(lat, lon) for lat, lon in locations)
+    if (set(land) | set(targets)) - set(grid):
+        raise ValueError("The ERA5 grid does not cover all selected cells")
+    if args.out.resolve() == args.base_mask.resolve():
+        raise ValueError("Use a separate output for the experimental mask")
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", newline="", encoding="utf-8") as destination:
+        writer = csv.DictWriter(destination, fieldnames=FIELDS)
+        writer.writeheader()
+        for lat, lon in grid:
+            cell = (lat, lon)
+            is_sample = cell in targets
+            writer.writerow(land.get(cell, {
+                "grid_id": f"VN025_{lat:05.2f}N_{lon:06.2f}E".replace(".", "p"),
+                "lat": f"{lat:.2f}",
+                "lon": f"{lon:.2f}",
+                "in_vietnam": str(is_sample).lower(),
+                "province_name": "",
+                "region_name": "Ô địa danh biển đảo bổ sung" if is_sample else "",
+            }))
+    meta = {
+        "grid_cells": len(grid),
+        "base_mask_cells": len(land),
+        "gazetteer_locations": len(locations),
+        "gazetteer_cells": len(targets),
+        "overlap_cells": len(targets.keys() & land.keys()),
+        "added_cells": len(targets.keys() - land.keys()),
+        "selected_cells": len(targets.keys() | land.keys()),
+        "selection": "Existing ADM1 mask plus nearest 0.25-degree cells to gazetteer points",
+        "source": "https://mae.gov.vn/noidung/Lists/VBQPPL/Attachments/514/1_DanhMuc_TT_DiaDanh_BanHanh.pdf",
+        "datum_conversion": "EPSG:4756 to EPSG:4326 via PROJ, approximate for offshore locations",
+    }
+    args.out.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(meta, indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    reference = Path("docs/data/reference")
+    parser.add_argument("--geojson", type=Path, default=reference / "vn_adm1.geojson")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--gazetteer", type=Path, help="PDF annex to Circular 33/2024/TT-BTNMT")
+    parser.add_argument("--era5", type=Path, help="Expanded ERA5 HDF5 grid")
+    parser.add_argument("--base-mask", type=Path, help="Existing land mask to extend")
     args = parser.parse_args()
-    build_mask(args.geojson, args.out)
+    if args.gazetteer or args.era5 or args.base_mask:
+        if not (args.gazetteer and args.era5 and args.out):
+            parser.error("Marine sampling needs --gazetteer, --era5 and a separate --out")
+        args.base_mask = args.base_mask or reference / "vn_grid_mask.csv"
+        extend_mask(args)
+    else:
+        build_mask(args.geojson, args.out or reference / "vn_grid_mask.csv")
 
 
 if __name__ == "__main__":

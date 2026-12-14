@@ -1,53 +1,206 @@
-# PM2.5 và khí tượng Việt Nam (2023–2025)
+# PM2.5 và khí tượng Việt Nam
 
-Pipeline PySpark và Apache Arrow đọc dữ liệu NASA GEOS-CF và Copernicus ERA5, lọc lưới đất liền Việt Nam, ghép theo giờ và nhận diện các đợt PM2.5 cao. Mã xử lý nằm trong `src/pm25_pipeline/`, công cụ phụ trợ trong `scripts/` và báo cáo trong [docs/report](docs/report/outline.md).
+PySpark ghép dữ liệu bụi NASA GEOS-CF với khí tượng ERA5 theo ô lưới và giờ UTC.
+Mỗi đợt bụi cao gồm ít nhất 12 giờ liên tiếp có PM2.5 từ 100 µg/m³ trở lên tại cùng ô.
 
-## Cài đặt và lấy dữ liệu
+**Chạy thử tháng 01/2025** để xem Spark xử lý 453 ô và kiểm tra kết quả ngay trên máy.
+Bản thử dùng CPU, không cần Docker.
 
-Cài Python 3.11+, Java 17 hoặc 21 và `uv`. Từ bản clone, tải ZIP bằng GitHub CLI đã đăng nhập với quyền đọc repo. Chừa khoảng 3 GB cho ZIP và dữ liệu đã giải nén.
+[Hướng dẫn chạy cụm](deploy/spark-cluster/README.md) ·
+[Cấu trúc dữ liệu](docs/data/README.md) ·
+[Báo cáo](docs/report/outline.md)
 
-```sh
-gh release download data-2023-2025 --pattern bigdata-basic-data.zip
-python scripts/unpack_data.py
-uv sync --locked --extra dev
-```
+## 1. Cài môi trường
 
-Dùng `py -3 scripts/unpack_data.py` trên Windows hoặc `python3 scripts/unpack_data.py` trên macOS/Linux nếu máy dùng các lệnh đó. ZIP phục hồi `docs/data/{raw,reference,clean}`. Nếu các thư mục này đã tồn tại, dùng `--data-dir <thư-mục-khác>` để giữ dữ liệu hiện có. Xem [nguồn và cấu trúc dữ liệu](docs/data/README.md).
+Tải [mã nguồn](https://github.com/Hiennguyen278610/bigdata-basic) bằng **Code > Download ZIP** và giải nén, hoặc dùng Git.
+Mở Bash tại thư mục có `pyproject.toml`. Trên Windows, dùng WSL2 và cài các công cụ trong WSL.
 
-## Chạy và kiểm thử
-
-Xem kết quả 36 tháng có sẵn rồi chạy thử tháng 01/2025 với đầu ra riêng.
-
-```sh
-uv run python scripts/benchmark_plot.py --top-n 10
-uv run python -m pm25_pipeline.cli --months 2025-01 --clean-dir docs/data/demo --threshold 100 --min-hours 12
-uv run --locked --extra dev pytest -q
-```
-
-Bỏ `--months 2025-01` để xử lý toàn kỳ. Giữ `--clean-dir` trỏ tới thư mục riêng nếu cần giữ kết quả đã giải nén.
-
-## Tạo lại đầu vào và chạy thí nghiệm
-
-Dùng các script tải sau khi dịch vụ nguồn sẵn sàng. ZIP ở trên có đủ dữ liệu cho pipeline.
+Dùng [uv](https://docs.astral.sh/uv/getting-started/installation/) và [JDK 21](https://adoptium.net/temurin/releases/?version=21).
+Lệnh dưới tạo môi trường Python 3.12 và cài các phiên bản trong `uv.lock`, gồm PySpark 4.3.0.
 
 ```sh
-uv run python scripts/build_vn_mask.py
-uv run python scripts/download_pm25.py --start-month 2023-01 --end-month 2025-12 --workers 4
-uv run python scripts/download_weather.py --start-month 2023-01 --end-month 2025-12 --workers 6
+java -version
+uv --version
+uv sync --locked --python 3.12
 ```
 
-Các lệnh sau dùng đầu ra toàn kỳ tại `docs/data/clean/` và ghi kết quả vào `docs/data/clean/metrics/`.
+## 2. Lấy dữ liệu
+
+Tải **bigdata-basic-data.zip** từ [bản phát hành 2020-2025](https://github.com/Hiennguyen278610/bigdata-basic/releases/tag/data-2020-2025)
+và đặt cạnh `README.md`. Chọn tệp dữ liệu trong **Assets**. Cần tài khoản có quyền đọc kho.
+Chừa khoảng 4 GB cho đầu vào và ZIP, hoặc 7 GB nếu tải cả kết quả sạch. Dung lượng này chưa gồm môi trường Python và đầu ra của lần chạy mới.
+
+<details>
+<summary>Tải bằng GitHub CLI nếu đã clone kho</summary>
 
 ```sh
-uv run python scripts/run_episode_sensitivity.py --threshold 50 75 100 150 --min-hours 6 12 24
-uv run python scripts/audit_report_data.py
-uv run python scripts/audit_regional_episodes.py
+gh auth status
+gh release download \
+  data-2020-2025 \
+  -p bigdata-basic-data.zip
 ```
 
-Các phép đo sau chạy trên Linux. Phép đo giới hạn RAM dùng `systemd-run --user` và cgroup v2.
+</details>
+
+Kiểm tra [SHA-256 của bản phát hành](docs/data-2020-2025.sha256).
+Chỉ giải nén khi kết quả là `OK`. Trên macOS, thay `sha256sum` bằng `shasum -a 256`.
 
 ```sh
-uv run python scripts/run_pandas_baseline.py
-uv run python scripts/run_resource_benchmark.py
-uv run python scripts/run_repeat_memory_benchmarks.py
+sha256sum -c \
+  docs/data-2020-2025.sha256
 ```
+
+```sh
+uv run --locked python \
+  scripts/data/unpack_data.py \
+  --data-dir docs/data/replay-input
+```
+
+Chỉ cần giải nén một lần. Nếu đã có `raw/` và `reference/` ngay trong `docs/data/`,
+bỏ qua mục này và đặt `data=docs/data` ở bước tiếp theo.
+
+## 3. Chạy thử và xem tiến độ
+
+```sh
+data=docs/data/replay-input
+uv run --locked python \
+  -m pm25_pipeline.cli \
+  --input-root "$data" \
+  --output-root docs/data/demo \
+  --spark-master 'local[4]' \
+  --months 2025-01
+```
+
+**Mở đường dẫn Spark UI in trong terminal ngay khi Spark khởi động.**
+Trên cùng máy thường dùng được [localhost:4040](http://localhost:4040).
+Nếu cổng này bận, dùng cổng Spark in ra. Giao diện đóng khi chương trình kết thúc.
+
+1. **[1/4] Chuẩn bị nguồn và mặt nạ.** Mở **Jobs** để xem các công việc đang chạy.
+2. **[2/4] Lọc, ghép và ghi bảng giờ.** Mở **Stages** để xem số task hoàn thành và lượng dữ liệu shuffle.
+3. **[3/4] Tìm đợt bụi cao.** Spark đọc lại bảng giờ và ghi các đợt ra Parquet và CSV.
+4. **[4/4] Kiểm toán.** Đợi dòng `PIPELINE COMPLETED SUCCESSFULLY` và đối chiếu số liệu bên dưới.
+
+<details>
+<summary>Xem ảnh Spark UI của thí nghiệm cụm 36 tháng</summary>
+
+![Tiến độ task và shuffle trong tab Stages](docs/report/assets/standalone-36m-stages.png)
+
+![Ba executor của cụm Standalone](docs/report/assets/standalone-36m-executors.png)
+
+Chế độ `local[4]` chỉ có driver với bốn luồng.
+Khi chạy [cụm Docker Compose](deploy/spark-cluster/README.md), xem [Master](http://localhost:18080)
+và mở lại ứng dụng đã kết thúc trên [History Server](http://localhost:18081).
+
+</details>
+
+## 4. Kiểm tra kết quả
+
+Chạy riêng tháng 01/2025 cho **337.032 dòng giờ và 2.164 đợt**.
+Mở `docs/data/demo/` để xem các tệp sau.
+
+- `high_pm25_episodes_csv/` chứa tệp CSV có thể mở bằng Excel.
+- `hourly_pm25_weather.parquet/` chứa bảng giờ theo năm và tháng.
+- `high_pm25_episodes.parquet/` chứa bảng đợt.
+- `metrics/run_report.json` ghi độ phủ, số dòng và thời gian từng chặng.
+
+```sh
+uv run --locked python \
+  scripts/report/audit.py \
+  --clean-dir docs/data/demo \
+  --summary-only --top-n 3
+```
+
+> Chạy lại sẽ ghi đè các bảng trong thư mục đầu ra đã chọn.
+> Giữ riêng `docs/data/clean/` để bảo toàn kết quả chính.
+
+## Chạy toàn kỳ
+
+Trong lệnh chạy thử, bỏ dòng `--months 2025-01` và dấu gạch chéo ngược ở cuối dòng trước đó.
+Đổi `--output-root` sang một thư mục mới. Spark xử lý toàn bộ tháng có trong đầu vào.
+
+- **2020-2025** là bộ chính trong bản phát hành mới. Kỳ vọng 23.831.424 dòng và 78.584 đợt.
+- **2023-2025** dùng [bản phát hành 36 tháng](https://github.com/Hiennguyen278610/bigdata-basic/releases/tag/data-2023-2025) và [mã kiểm tra riêng](docs/data-2023-2025.sha256). Hai phiên bản cùng tên ZIP, hãy lưu ở hai thư mục khác nhau.
+
+<details>
+<summary>Tải kết quả sạch 72 tháng để đối chiếu mà không cần chạy lại Spark</summary>
+
+Tải **bigdata-basic-clean.zip** từ cùng bản phát hành 2020-2025 và đặt tại gốc dự án.
+Kiểm tra mã SHA-256 rồi giải nén vào cùng thư mục với đầu vào.
+
+```sh
+sha256sum -c docs/clean-72m.sha256
+uv run --locked python \
+  scripts/data/unpack_data.py \
+  bigdata-basic-clean.zip \
+  --data-dir docs/data/replay-input
+```
+
+Kết quả được đặt tại `docs/data/replay-input/clean`. Nếu đã giải nén bộ 36 tháng ở đó,
+hãy chọn thư mục mới cho cả hai ZIP 72 tháng. Công cụ sẽ từ chối ghi đè.
+
+</details>
+
+<details>
+<summary>Tạo đầu vào 72 tháng từ nguồn công khai</summary>
+
+Các lệnh này cần truy cập dịch vụ nguồn và ghi vào `docs/data/`.
+Chạy trong bản sao chưa có dữ liệu rồi dùng `--input-root docs/data`.
+
+```sh
+uv run --locked python \
+  scripts/data/build_vn_mask.py
+uv run --locked python \
+  scripts/data/download_pm25.py \
+  --start-month 2020-01 \
+  --end-month 2025-12
+uv run --locked python \
+  scripts/data/download_weather.py \
+  --start-month 2020-01 \
+  --end-month 2025-12
+```
+
+</details>
+
+<details>
+<summary>Kiểm toán sâu, kiểm thử và dựng bản đồ</summary>
+
+Sau khi giải nén cả hai ZIP 72 tháng, chạy trong Bash để kiểm toán bảng sạch.
+
+```sh
+data=docs/data/replay-input
+mask=$data/reference
+uv run --locked python \
+  scripts/report/audit.py \
+  --clean-dir "$data/clean" \
+  --mask "$mask/vn_grid_mask.csv" \
+  --trace-raw "$data/raw"
+```
+
+Đổi `--clean-dir` để kiểm toán kết quả vừa tạo. Bỏ `--trace-raw` nếu chỉ có bảng sạch và mặt nạ.
+Kết quả nằm trong `metrics/audit/` của thư mục đã chọn.
+Mặc định NumPy kiểm tra 12 tổ hợp ngưỡng và thời lượng. Thêm `--spark-sweep` để đối chiếu bằng Spark.
+
+Chạy kiểm thử tự động bằng lệnh sau.
+
+```sh
+uv run --locked --extra dev \
+  python -m pytest -q
+```
+
+Bản đồ chính cần bộ 72 tháng theo [bố cục dữ liệu](docs/data/README.md) và `rsvg-convert`.
+
+```sh
+uv run --locked python \
+  scripts/report/build_maps.py
+```
+
+Xem [thử nghiệm biển đảo tháng 12/2025](docs/data/experiments/land-sea-2025-12/README.md)
+để dựng mặt nạ mở rộng từ PDF với `pdftotext` và `cs2cs`.
+
+</details>
+
+## Tài liệu kỹ thuật
+
+- [Mã xử lý](src/pm25_pipeline/) và [các công cụ](scripts/)
+- [Nhật ký tối ưu Spark](docs/spark-tuning.md)
+- [Phép đo cục bộ trong Phụ lục D](archive/benchmarks/README.md)

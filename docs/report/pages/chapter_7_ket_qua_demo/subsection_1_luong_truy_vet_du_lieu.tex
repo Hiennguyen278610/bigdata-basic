@@ -1,65 +1,49 @@
 \section{Minh chứng thực thi và truy vết luồng dữ liệu}
-\subsection{Nhật ký chạy job toàn kỳ 36 tháng}
-Lệnh chạy toàn kỳ từ thư mục gốc dự án:
+\subsection{Nhật ký chạy job toàn kỳ 72 tháng}
+Lệnh sau tái lập lượt 2020-2025 từ dữ liệu thô trong \path{docs/data/raw/}, với thư mục đầu ra riêng cho bản chạy lại.
 
 \begin{reportcode}[language=bash,emph={python}]
 .venv/bin/python -m pm25_pipeline.cli \
-  --threshold 100.0 --min-hours 12 --shuffle-partitions 48
+  --threshold 100.0 --min-hours 12 --spark-master 'local[4]' --shuffle-partitions 16 \
+  --clean-dir docs/data/demo-72m
 \end{reportcode}
 
-Khối dưới dùng đúng nhãn và định dạng của \path{src/pm25_pipeline/cli.py}, với các giá trị từ \path{run_report.json} của lượt tham chiếu. Bản trước đã đổi nhãn thành \texttt{Grid-cell episodes}. Nhãn CLI là \texttt{Detected episodes} và chỉ các đợt theo từng ô lưới.
+Nhật ký CLI của lượt tạo bộ sạch hiện tại ghi nhận các kết quả dưới đây. Tệp \path{docs/data/clean/metrics/run_report.json} lưu thêm độ phủ và thời gian từng chặng.
 \begin{reportcode}
 === PIPELINE COMPLETED SUCCESSFULLY ===
-Raw PM2.5 rows      : 49,740,864
-Raw ERA5 rows       : 49,740,864
+Raw PM2.5 rows      : 99,481,728
+Raw ERA5 rows       : 99,481,728
 Vietnam grid cells  : 453 (63 provinces)
-Clean hourly rows   : 11,915,712 (coverage=100.0%)
-Detected episodes   : 38,990 (max duration=596h)
-Total runtime (sec) : 328.383s
+Clean hourly rows   : 23,831,424 (coverage=99.996%)
+Detected episodes   : 78,584 (max duration=596h)
+Total runtime (sec) : 321.925s
 \end{reportcode}
 
-Hình~\ref{fig:spark-ui-36m} chụp trang Stages của lần chạy lại đủ 36 tháng ở \texttt{local[8]}, với 48 phân vùng shuffle. Lần chạy lại mất 275,331 giây, cho 11.915.712 bản ghi theo giờ và 38.990 đợt theo từng ô lưới. Hình được mở lại từ event log trong Spark History Server. Đường dẫn tệp trong các mô tả được hiển thị tương đối theo thư mục dự án. Kết quả của lần chạy này được lưu riêng trong \path{spark_ui_run_36m.json}.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\linewidth]{assets/spark-ui-stages-36m.png}
-  \caption{Trang Stages của Spark UI sau lần chạy lại đủ 36 tháng}
-  \label{fig:spark-ui-36m}
-\end{figure}
-
-Hình~\ref{fig:spark-ui-executors-36m} mở tab Executors của đúng lần chạy trên. Executor mang tên \texttt{driver} báo 8 lõi thực thi và 1.098 task hoàn tất. Các lõi này cho phép chạy nhiều task song song trong chế độ local trên một máy. Các số đếm được đối chiếu với event log trong \path{spark_ui_parallelism.json}.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\linewidth]{assets/spark-ui-executors-36m.png}
-  \caption{Tab Executors của lần chạy 36 tháng ở Spark \texttt{local[8]}}
-  \label{fig:spark-ui-executors-36m}
-\end{figure}
+Ảnh Executors và Stages của cụm Standalone 36 tháng được trình bày riêng ở Hình~\ref{fig:standalone-ui}.
 
 \subsection{Truy vết từng giờ tại điểm khởi phát đợt ô nhiễm Hà Nội (12/01/2025)}
 Để minh họa rõ luồng chuyển hóa từ dữ liệu thô sang bảng chuẩn theo giờ và sang sự kiện khởi phát đợt bụi cao, Bảng~\ref{tab:hanoi-trace} trích xuất 6 giờ liên tiếp tại ô lưới Hà Nội (\path{VN025_21p25N_105p50E}, tọa độ 21,25°B, 105,50°Đ) vào chiều tối ngày 12/01/2025.
 
 \begin{table}[htbp]
   \centering
-  \caption{Truy vết 6 giờ liên tiếp tại ô lưới Hà Nội (21,25°B, 105,50°Đ) ngày 12/01/2025}
+  \caption{Sáu giờ tại ô Hà Nội (12/01/2025)}
   \label{tab:hanoi-trace}
   \small
   \ReportTableStyle
-  \begin{tabularx}{\linewidth}{@{}Y r r r r r r r@{}}
-    \toprule
-    \textbf{Giờ UTC} & \textbf{Giờ VN} & \textbf{PM2.5} & \textbf{Nhiệt (°C)} & \textbf{RH (\%)} & \textbf{Gió (m/s)} & \textbf{Hướng (°)} & \textbf{BLH (m)} \\
-    \midrule
-    \texttt{01-12T09:00Z} & \texttt{16:00} & 68,76 & 20,49 & 26,5 & 1,10 & 138,6 & 1.426,7 \\
-    \texttt{01-12T10:00Z} & \texttt{17:00} & 87,02 & 15,93 & 52,1 & 1,50 & 204,4 & 151,9 \\
-    \texttt{01-12T11:00Z} & \texttt{18:00} & \textbf{107,40} & 16,48 & 43,5 & 1,97 & 219,3 & \textbf{48,6} \\
-    \texttt{01-12T12:00Z} & \texttt{19:00} & \textbf{130,65} & 16,92 & 42,9 & 1,89 & 240,0 & \textbf{29,2} \\
-    \texttt{01-12T13:00Z} & \texttt{20:00} & \textbf{157,66} & 16,78 & 45,5 & 1,77 & 251,6 & \textbf{22,6} \\
-    \texttt{01-12T14:00Z} & \texttt{21:00} & \textbf{187,15} & 15,59 & 56,0 & 1,01 & 234,6 & \textbf{15,1} \\
-    \bottomrule
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabularx}{\linewidth}{|Y|r|r|r|r|r|r|r|}
+    \hline
+    \textbf{Giờ UTC} & \textbf{Giờ VN} & \textbf{PM2.5 (µg/m³)} & \textbf{Nhiệt (°C)} & \textbf{RH (\%)} & \textbf{Gió (m/s)} & \textbf{Hướng (°)} & \textbf{BLH (m)} \\ \hline
+    \textrm{09:00} & \textrm{16:00} & 68,76 & 20,49 & 26,5 & 1,10 & 138,6 & 1.426,7 \\ \hline
+    \textrm{10:00} & \textrm{17:00} & 87,02 & 15,93 & 52,1 & 1,50 & 204,4 & 151,9 \\ \hline
+    \textrm{11:00} & \textrm{18:00} & \textbf{107,40} & 16,48 & 43,5 & 1,97 & 219,3 & \textbf{48,6} \\ \hline
+    \textrm{12:00} & \textrm{19:00} & \textbf{130,65} & 16,92 & 42,9 & 1,89 & 240,0 & \textbf{29,2} \\ \hline
+    \textrm{13:00} & \textrm{20:00} & \textbf{157,66} & 16,78 & 45,5 & 1,77 & 251,6 & \textbf{22,6} \\ \hline
+    \textrm{14:00} & \textrm{21:00} & \textbf{187,15} & 15,59 & 56,0 & 1,01 & 234,6 & \textbf{15,1} \\ \hline
   \end{tabularx}
 \end{table}
 
-Từ 16:00 đến 21:00 giờ Việt Nam, PM2.5 mô hình tăng từ 68,76 lên 187,15~µg/m³, trong khi BLH giảm từ 1.426,7 xuống 15,1~m. Lúc 21:00, tốc độ gió là 1,01~m/s. Diễn biến này phù hợp với điều kiện phát tán yếu. Lúc 18:00 (\texttt{11:00Z}), PM2.5 vượt 100~µg/m³ và bắt đầu đợt kéo dài 257 giờ của ô trên. Hình~\ref{fig:hanoi-jan2025} thể hiện chuỗi trung bình ngày của ô trong tháng 01/2025.
+Từ 16:00 đến 21:00 giờ Việt Nam, PM2.5 mô hình tăng từ 68,76 lên 187,15~µg/m³, trong khi BLH giảm từ 1.426,7 xuống 15,1~m. Lúc 21:00, tốc độ gió là 1,01~m/s. Diễn biến này phù hợp với điều kiện phát tán yếu. Lúc 18:00 (\textrm{11:00Z}), PM2.5 vượt 100~µg/m³ và bắt đầu đợt kéo dài 257 giờ của ô trên. Hình~\ref{fig:hanoi-jan2025} thể hiện chuỗi trung bình ngày của ô trong tháng 01/2025.
 
 \begin{figure}[htbp]
   \centering
@@ -79,11 +63,10 @@ Từ 16:00 đến 21:00 giờ Việt Nam, PM2.5 mô hình tăng từ 68,76 lên 
       label style={font=\small},
     ]
       \addplot[color=red!75!black, thick, mark=*, mark size=1.4pt] coordinates {
-        (1,332.4) (2,280.7) (3,313.0) (4,342.3) (5,326.2) (6,471.2) (7,359.4) (8,252.3)
-        (9,205.1) (10,157.8) (11,148.7) (12,184.3) (13,303.3) (14,232.7) (15,217.2)
-        (16,275.6) (17,281.2) (18,295.2) (19,318.6) (20,368.7) (21,328.8) (22,257.0)
-        (23,204.4) (24,154.3) (25,147.5) (26,130.8) (27,112.7) (28,162.5) (29,233.7)
-        (30,176.4) (31,142.9)
+        (1,250.7) (2,352.1) (3,248.8) (4,381.8) (5,302.0) (6,414.1) (7,432.7) (8,296.0)
+        (9,238.0) (10,155.0) (11,139.5) (12,153.1) (13,247.4) (14,302.5) (15,220.6) (16,242.2)
+        (17,271.5) (18,279.6) (19,304.3) (20,351.5) (21,364.1) (22,287.0) (23,208.6) (24,177.4)
+        (25,140.5) (26,167.8) (27,108.5) (28,126.7) (29,209.9) (30,207.6) (31,142.7)
       };
       \label{plot:hn_pm}
       \addplot[color=black!60, densely dotted, thick] coordinates {(1,100) (31,100)};
@@ -102,17 +85,16 @@ Từ 16:00 đến 21:00 giờ Việt Nam, PM2.5 mô hình tăng từ 68,76 lên 
       legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, font=\footnotesize, draw=black!25},
     ]
       \addlegendimage{/pgfplots/refstyle=plot:hn_pm}\addlegendentry{PM2.5 (µg/m³)}
-      \addlegendimage{/pgfplots/refstyle=plot:hn_thr}\addlegendentry{Ngưỡng 100 µg/m³}
+      \addlegendimage{/pgfplots/refstyle=plot:hn_thr}\addlegendentry{Mốc theo giờ 100 µg/m³}
       \addplot[color=blue!70!black, thick, dashed] coordinates {
-        (1,305) (2,308) (3,447) (4,478) (5,514) (6,423) (7,402) (8,373)
-        (9,735) (10,755) (11,634) (12,457) (13,392) (14,319) (15,468)
-        (16,449) (17,538) (18,316) (19,413) (20,411) (21,479) (22,315)
-        (23,431) (24,453) (25,515) (26,1158) (27,506) (28,441) (29,295)
-        (30,515) (31,402)
+        (1,300) (2,309) (3,447) (4,474) (5,510) (6,418) (7,386) (8,384)
+        (9,509) (10,756) (11,882) (12,455) (13,390) (14,318) (15,473) (16,439)
+        (17,515) (18,336) (19,421) (20,410) (21,454) (22,272) (23,445) (24,446)
+        (25,374) (26,1236) (27,628) (28,442) (29,306) (30,484) (31,416)
       };
       \addlegendentry{BLH (m)}
     \end{axis}
   \end{tikzpicture}
-  \caption{Diễn biến PM2.5 và BLH trung bình ngày tại ô lưới Hà Nội tháng 01/2025}
+  \caption{PM2.5 và BLH trung bình ngày tại ô Hà Nội (01/2025)}
   \label{fig:hanoi-jan2025}
 \end{figure}

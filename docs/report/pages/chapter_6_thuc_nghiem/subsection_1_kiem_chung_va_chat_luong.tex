@@ -1,61 +1,62 @@
 \section{Kiểm chứng tính đúng và kiểm toán chất lượng dữ liệu}
 \subsection{Kiểm thử đơn vị trên tập dữ liệu tính tay}
-Trước khi thực thi trên 99,5 triệu bản ghi thực tế, toàn bộ luồng \textit{Storage → Processing} được xác minh tự động bằng bộ kiểm thử \texttt{pytest} tại \path{tests/test_pipeline.py} gồm hai kịch bản: (i) kiểm tra phép giải mã số ngày GrADS \texttt{739253,0208333334} sang đúng \texttt{2025-01-01T00:30:00Z}; và (ii) kiểm thử đầu--cuối trên một lát cắt 8 giờ (\texttt{00:30Z..07:30Z}) gồm 1 ô đất liền Hà Nội (21,00°B, 105,75°Đ) và 1 ô biển ngoài ranh giới (21,00°B, 108,00°Đ).
+Bộ kiểm thử pytest kiểm tra hai kịch bản của quy trình Storage~->~Processing gồm (i) kiểm tra phép giải mã số ngày GrADS \textrm{739253,0208333334} sang đúng \textrm{2025-01-01T00:30:00Z}; và (ii) kiểm thử đầu-cuối trên một lát cắt 8 giờ (\textrm{00:30Z..07:30Z}) gồm 1 ô đất liền Hà Nội (21,00°B, 105,75°Đ) và 1 ô biển ngoài ranh giới (21,00°B, 108,00°Đ).
 
-Chuỗi PM2.5 đầu vào của ô Hà Nội được thiết kế có chủ đích gồm 120; 150; 110; \(10^{15}\); 130; 140; 40; \(-5\)~µg/m³ với ngưỡng \(\tau = 100\;\text{µg/m}^3, L_{\min} = 3\text{ giờ}\); dữ liệu ERA5 đặt \(T_{\text{K}} = T_{d,\text{K}} = 289,15\text{ K}\), \(u_{10} = -3\text{ m/s}\), \(v_{10} = -4\text{ m/s}\) và \(\text{BLH} = 350\text{ m}\). Kết quả chạy \texttt{pytest -v} đạt \texttt{2 passed}, xác nhận toàn bộ các bất biến tính tay:
+Chuỗi PM2.5 đầu vào của ô Hà Nội được thiết kế có chủ đích gồm 120; 150; 110; \(10^{15}\); 130; 140; 40; \(-5\)~µg/m³ với ngưỡng \(\tau = 100\;\text{µg/m}^3, L_{\min} = 3\text{ giờ}\); dữ liệu ERA5 đặt \(T_{\text{K}} = T_{d,\text{K}} = 289,15\text{ K}\), \(u_{10} = -3\text{ m/s}\), \(v_{10} = -4\text{ m/s}\) và \(\text{BLH} = 350\text{ m}\). Cả hai kiểm thử pipeline đều đạt. Các kết quả khớp với phép tính tay như sau.
 \begin{itemize}
   \item Lọc Tầng~2 loại 8 bản ghi ô biển (\path{vn_grid_cells=1}, \path{spine_rows=8}).
-  \item Giá trị sentinel \(10^{15}\) (giờ thứ 3) và giá trị âm \(-5\) (giờ thứ 7) bị vô hiệu hóa thành thiếu (\path{valid_pm25_rows=6}, độ phủ 75,0\%, khoảng thiếu dài nhất 1 giờ).
+  \item Giá trị sentinel \(10^{15}\) (03:00 UTC) và giá trị âm \(-5\) (07:00 UTC) bị vô hiệu hóa thành thiếu (\path{valid_pm25_rows=6}, độ phủ 75,0\%, khoảng thiếu dài nhất 1 giờ).
   \item Các phép quy đổi vật lý trả về đúng \(T = 16,0\;^\circ\text{C}\), \(\text{RH} = 100,0\%\), \(W = \sqrt{(-3)^2 + (-4)^2} = 5,0\text{ m/s}\) và \(\text{BLH} = 350,0\text{ m}\).
-  \item Giờ thiếu thứ 3 ngắt chuỗi vượt ngưỡng: chỉ có đoạn \texttt{00:00Z..02:00Z} (\texttt{07:00..09:00+07:00}) đủ 3 giờ với cực đại 150,0~µg/m³, trung bình 126,667~µg/m³ và cờ \path{touch_missing_boundary=true}; đoạn \texttt{04:00Z..05:00Z} chỉ dài 2 giờ (\(< 3\)) bị loại đúng quy tắc.
+  \item Giờ thiếu 03:00 UTC ngắt chuỗi vượt ngưỡng: chỉ có đoạn \textrm{00:00Z..02:00Z} (\textrm{07:00..09:00+07:00}) đủ 3 giờ với cực đại 150,0~µg/m³, trung bình 126,667~µg/m³ và cờ \path{touch_missing_boundary=true}; đoạn \textrm{04:00Z..05:00Z} chỉ dài 2 giờ (\(< 3\)) bị loại đúng quy tắc.
 \end{itemize}
 
-\subsection{Kiểm toán chất lượng trước và sau xử lý trên bộ 36 tháng}
-Bảng~\ref{tab:quality-audit} tổng hợp kiểm toán toàn kỳ từ \path{docs/data/clean/metrics/run_report.json}. Kiểm toán PM2.5 thô ghi nhận 0 giá trị thiếu/\texttt{NaN}, âm hoặc sentinel. Tỷ lệ có PM2.5 và tỷ lệ ghép khí tượng trên dòng hợp lệ đều là 100,0\%.
+\subsection{Kiểm toán chất lượng trước và sau xử lý trên bộ 72 tháng}
+Bảng~\ref{tab:quality-audit} tổng hợp kiểm toán toàn kỳ. Kiểm toán PM2.5 thô ghi nhận 0 giá trị thiếu/\textrm{NaN}, âm hoặc sentinel. Trên 23.831.424 khóa ô-giờ, có 23.830.518 giá trị PM2.5 hợp lệ. Cả 453 ô thiếu PM2.5 lúc 00:00 UTC ngày 31/07/2020 và 08:00 UTC ngày 01/08/2020. Ngược lại, GEOS-CF có hai bản ghi cho mỗi ô lúc 08:00 UTC ngày 01/01/2020 và lúc 02:00 UTC ngày 02/08/2020. ERA5 có dữ liệu hợp lệ trên toàn bộ trục giờ.
+
+Khi nhiều giá trị cùng khóa ô-giờ, pipeline lấy trung bình PM2.5 hợp lệ. Với ERA5, pipeline lấy trung bình nhiệt độ, điểm sương, độ ẩm, tốc độ gió và BLH, đồng thời lấy giá trị hướng gió đầu tiên khác null theo thứ tự thực thi Spark. Hướng gió không có tiêu chí sắp xếp riêng.
 
 \begin{table}[htbp]
   \centering
-  \caption{Đối chiếu quy mô và chất lượng dữ liệu trước và sau lọc Tầng~2 (36 tháng, 2023--2025)}
+  \caption{Chất lượng dữ liệu trước và sau lọc (2020-2025)}
   \label{tab:quality-audit}
   \small
   \ReportTableStyle
-  \begin{tabularx}{\linewidth}{@{}p{.40\linewidth}R{.24\linewidth}R{.26\linewidth}@{}}
-    \toprule
-    \textbf{Chỉ số kiểm toán} & \textbf{Trước lọc Tầng~2 (Khung chữ nhật)} & \textbf{Sau lọc Tầng~2 (Đất liền Việt Nam)} \\
-    \midrule
-    Số tâm ô lưới 0,25° & 1.891 (100,0\%) & 453 (24,0\%, 63/63 tỉnh) \\
-    Số bản ghi PM2.5 (GEOS-CF) & 49.740.864 & 11.915.712 \\
-    Số bản ghi khí tượng (ERA5, 5 biến) & 49.740.864 & 11.915.712 \\
-    Bản ghi PM2.5 thiếu/\texttt{NaN}, âm, sentinel \(\ge 10^{14}\) & 0 / 0 / 0 & 0 / 0 / 0 \\
-    Độ phủ PM2.5 / Tỷ lệ ghép ERA5 & --- & 100,0\% / 100,0\% \\
-    Khoảng thiếu PM2.5 liên tục dài nhất & --- & 0 giờ \\
-    PM2.5 trung bình 36 tháng (µg/m³) & 35,02 & 45,98 \\
-    PM2.5 cực đại ghi nhận (µg/m³) & 13.257,97 & 8.104,09 \\
-    \bottomrule
+  \begin{tabularx}{\linewidth}{|L{.40\linewidth}|R{.24\linewidth}|R{.26\linewidth}|}
+    \hline
+    \textbf{Chỉ số kiểm toán} & \textbf{Trước lọc Tầng~2 (Khung chữ nhật)} & \textbf{Sau lọc Tầng~2 (Đất liền Việt Nam)} \\ \hline
+    Số tâm ô lưới 0,25° & 1.891 (100,0\%) & 453 (24,0\%, 63/63 tỉnh) \\ \hline
+    Bản ghi PM2.5 hợp lệ & 99.481.728 & 23.830.518 \\ \hline
+    Số bản ghi khí tượng (ERA5, 5 biến) & 99.481.728 & 23.831.424 \\ \hline
+    Bản ghi PM2.5 thiếu/\textrm{NaN}, âm, sentinel \(\ge 10^{14}\) & 0 / 0 / 0 & 906 / 0 / 0 \\ \hline
+    Độ phủ PM2.5 / Tỷ lệ ghép ERA5 & - & 99,996\% / 100,0\% \\ \hline
+    Khoảng thiếu PM2.5 liên tục dài nhất & - & 1 giờ \\ \hline
+    PM2.5 trung bình 72 tháng (µg/m³) & 34,796 & 45,395 \\ \hline
+    PM2.5 cực đại ghi nhận (µg/m³) & 13.257,965 & 8.104,085 \\ \hline
   \end{tabularx}
 \end{table}
 
-Trung bình mô hình là 35,02~µg/m³ trên toàn khung chữ nhật và 45,98~µg/m³ trên các ô được giữ lại. Hai giá trị mô tả hai miền không gian khác nhau. Bảng~\ref{tab:by-year} dùng P95 thực nghiệm tính lại từ Parquet bằng phần tử hạng \(\lceil 0,95n\rceil\) của các giá trị hợp lệ đã sắp tăng, thay cho phân vị xấp xỉ. Hai P95 của 2023 và 2024 khác nhau ở độ chính xác đầy đủ và cùng hiển thị là 155,60 sau khi làm tròn hai chữ số. Kết quả được lưu trong \path{report_data_audit.json}.
+Trung bình mô hình là 34,796~µg/m³ trên toàn khung chữ nhật và 45,395~µg/m³ trên các ô được giữ lại. Hai giá trị mô tả hai miền không gian khác nhau. Bảng~\ref{tab:by-year} dùng P95 thực nghiệm tính lại từ Parquet bằng phần tử hạng \(\lceil 0,95n\rceil\) của các giá trị hợp lệ đã sắp tăng, thay cho phân vị xấp xỉ. Hai P95 của 2023 và 2024 khác nhau ở độ chính xác đầy đủ và cùng hiển thị là 155,60 sau khi làm tròn hai chữ số.
 
 \begin{table}[htbp]
   \centering
-  \caption{Thống kê biến thiên theo từng năm trên 453 ô đất liền Việt Nam (2023--2025)}
+  \caption{PM2.5 và khí tượng theo năm (2020-2025)}
   \label{tab:by-year}
   \footnotesize
   \ReportTableStyle
   \setlength{\tabcolsep}{3pt}
-  \begin{tabularx}{\linewidth}{@{}crrrrrrr@{}}
-    \toprule
+  \begin{tabular}{|c|r|r|r|r|r|r|r|}
+    \hline
     \textbf{Năm} & \textbf{Số dòng sạch} & \textbf{PM2.5 TB} & \textbf{Trung vị} & \textbf{Phân vị 95} & \textbf{Nhiệt độ TB} & \textbf{Gió TB} & \textbf{BLH TB} \\
-     & & \textbf{(µg/m³)} & \textbf{(µg/m³)} & \textbf{(µg/m³)} & \textbf{(°C)} & \textbf{(m/s)} & \textbf{(m)} \\
-    \midrule
-    2023 & 3.968.280 & 47,68 & 25,23 & 155,60 & 24,49 & 2,07 & 454,3 \\
-    2024* & 3.979.152 & 45,62 & 24,28 & 155,60 & 24,79 & 2,07 & 455,8 \\
-    2025 & 3.968.280 & 44,63 & 24,60 & 146,85 & 23,95 & 2,08 & 440,6 \\
-    \bottomrule
-  \end{tabularx}
+     & & \textbf{(µg/m³)} & \textbf{(µg/m³)} & \textbf{(µg/m³)} & \textbf{(°C)} & \textbf{(m/s)} & \textbf{(m)} \\ \hline
+    2020* & 3.979.152 & 44,39 & 23,79 & 145,15 & 24,37 & 2,06 & 454,3 \\ \hline
+    2021 & 3.968.280 & 44,75 & 23,52 & 147,88 & 24,09 & 2,08 & 453,5 \\ \hline
+    2022 & 3.968.280 & 45,30 & 25,11 & 144,91 & 23,95 & 1,96 & 421,2 \\ \hline
+    2023 & 3.968.280 & 47,68 & 25,23 & 155,60 & 24,49 & 2,07 & 454,3 \\ \hline
+    2024* & 3.979.152 & 45,62 & 24,28 & 155,60 & 24,79 & 2,07 & 455,8 \\ \hline
+    2025 & 3.968.280 & 44,63 & 24,60 & 146,85 & 23,95 & 2,08 & 440,6 \\ \hline
+  \end{tabular}
   \par\vspace{3pt}
-  {\footnotesize\textit{*Ghi chú:} Năm 2024 là năm nhuận gồm 366 ngày (8.784 giờ), nhiều hơn 24 giờ so với năm 2023 và 2025 (8.760 giờ), tương ứng tăng thêm \(453 \times 24 = 10.872\) dòng.}
+  {\footnotesize\textit{*Ghi chú:} Các năm 2020 và 2024 là năm nhuận gồm 366 ngày (8.784 giờ), nhiều hơn 24 giờ so với mỗi năm thường (8.760 giờ), tương ứng tăng thêm \(453 \times 24 = 10.872\) dòng.}
 \end{table}
 
-Trong cả ba năm, P95 cao hơn đáng kể trung vị, cho thấy phần đuôi nồng độ cao của phân bố PM2.5 mô hình.
+Trong cả sáu năm, P95 cao hơn đáng kể trung vị, cho thấy phần đuôi nồng độ cao của phân bố PM2.5 mô hình.

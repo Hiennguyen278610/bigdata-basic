@@ -1,10 +1,12 @@
+"""Lọc theo mặt nạ lưới và chuẩn hóa dữ liệu theo từng ô và giờ UTC."""
+
 import math
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 
 def prepare_vn_land_mask(vn_mask_df: DataFrame) -> DataFrame:
-    """Filter reference grid mask to cells strictly inside Vietnam's land boundary (Tier-2 mask)."""
+    """Giữ các ô có in_vietnam bằng True và loại tọa độ trùng sau khi làm tròn."""
     return (
         vn_mask_df.filter(F.col("in_vietnam") == F.lit(True))
         .select(
@@ -19,13 +21,17 @@ def prepare_vn_land_mask(vn_mask_df: DataFrame) -> DataFrame:
 
 
 def apply_vietnam_mask(df: DataFrame, vn_land_mask_df: DataFrame) -> DataFrame:
-    """Tier-2 spatial filtering using Spark Broadcast Join against Vietnam's 0.25-deg land mask."""
+    """Ghép theo tọa độ đã làm tròn bằng cách phát mặt nạ đến các executor."""
     normalized = df.withColumn("lat", F.round(F.col("lat"), 2)).withColumn("lon", F.round(F.col("lon"), 2))
     return normalized.join(F.broadcast(vn_land_mask_df), on=["lat", "lon"], how="inner")
 
 
 def clean_pm25(pm25_df: DataFrame, sentinel_cutoff: float = 1.0e14) -> DataFrame:
-    """Clean GEOS-CF PM2.5 records, invalidate sentinels/negatives, and aggregate by (grid_id, hour_utc)."""
+    """Tính trung bình và số giá trị PM2.5 hợp lệ cho mỗi ô trong từng giờ UTC.
+
+    Bỏ qua giá trị thiếu, NaN, số âm và giá trị từ sentinel_cutoff trở lên.
+    Nếu cả nhóm không có giá trị hợp lệ, trung bình là null và số mẫu bằng 0.
+    """
     valid_pm = F.when(
         F.col("pm25_raw_ugm3").isNotNull()
         & (~F.isnan("pm25_raw_ugm3"))
@@ -45,11 +51,15 @@ def clean_pm25(pm25_df: DataFrame, sentinel_cutoff: float = 1.0e14) -> DataFrame
 
 
 def clean_weather(weather_df: DataFrame) -> DataFrame:
-    """Derive standardized meteorological variables from raw ECMWF ERA5 fields in Spark SQL:
-    - Kelvin -> Celsius: temp_c = t2m_k - 273.15, dewpoint_c = d2m_k - 273.15
-    - WMO August-Roche-Magnus Relative Humidity (%): 100 * es(Td) / es(T)
-    - Vector wind (u10, v10) -> speed (m/s) and meteorological direction (0..360 deg from which wind blows)
-    - Boundary layer height blh_m >= 0
+    """Chuẩn hóa các biến ERA5 và tổng hợp theo ô lưới và giờ UTC.
+
+    Đổi nhiệt độ và điểm sương sang °C, tính độ ẩm tương đối theo công thức
+    Magnus và suy ra tốc độ, hướng gió từ hai thành phần gió ở độ cao 10 m.
+    Loại các giá trị âm của độ cao lớp biên.
+
+    Khi có nhiều bản ghi cùng khóa, Spark lấy hướng gió khác null đầu tiên
+    gặp được và tính trung bình các biến còn lại. Thứ tự sau shuffle có thể
+    thay đổi nên hướng gió được chọn có thể khác nhau giữa các lần chạy.
     """
     t_c = F.when(
         F.col("t2m_k").isNotNull() & (~F.isnan("t2m_k")) & F.col("t2m_k").between(180.0, 340.0),
@@ -80,7 +90,7 @@ def clean_weather(weather_df: DataFrame) -> DataFrame:
         valid_uv,
         F.sqrt(F.col("u10_ms") * F.col("u10_ms") + F.col("v10_ms") * F.col("v10_ms")),
     )
-    # Meteorological wind direction: direction FROM which wind blows (0=North, 90=East, 180=South, 270=West)
+    # Gió Bắc có hướng 0°, gió Đông có hướng 90° theo quy ước khí tượng.
     wdir_deg = F.when(
         valid_uv,
         F.pmod(

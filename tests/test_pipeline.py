@@ -1,3 +1,5 @@
+"""Kiểm tra cách đọc thời gian và xử lý dữ liệu theo giờ bằng Spark."""
+
 import os
 from pathlib import Path
 import sys
@@ -38,7 +40,12 @@ def test_grads_ordinal_to_utc():
 
 
 def test_end_to_end_hand_calculated_pipeline(tmp_path: Path, spark: SparkSession):
-    """Hand-calculated test verifying Tier-2 masking, Kelvin->C, Magnus RH, vector wind, BLH, and episodes."""
+    """Đối chiếu kết quả xử lý tám giờ dữ liệu với các giá trị tính tay.
+
+    Mặt nạ giữ ô Hà Nội và loại ô ngoài biển. Nhiệt độ và điểm sương cùng
+    bằng 16 °C nên độ ẩm tương đối bằng 100%. Hai thành phần gió lần lượt
+    là -3 và -4 m/s, tương ứng với tốc độ 5 m/s và hướng 36,87°.
+    """
     raw_geos = tmp_path / "raw" / "geos_cf" / "2025-01"
     raw_era5 = tmp_path / "raw" / "era5" / "2025-01"
     ref_dir = tmp_path / "reference"
@@ -47,7 +54,6 @@ def test_end_to_end_hand_calculated_pipeline(tmp_path: Path, spark: SparkSession
     raw_era5.mkdir(parents=True)
     ref_dir.mkdir(parents=True)
 
-    # 1. Static mask: 1 Vietnam cell (21.0, 105.75 - Hà Nội) and 1 non-Vietnam sea cell (21.0, 108.0)
     mask_csv = ref_dir / "vn_grid_mask.csv"
     mask_csv.write_text(
         "grid_id,lat,lon,in_vietnam,province_name,region_name\n"
@@ -56,7 +62,7 @@ def test_end_to_end_hand_calculated_pipeline(tmp_path: Path, spark: SparkSession
         encoding="utf-8",
     )
 
-    # 2. Raw GEOS-CF 4D OPeNDAP slice: 8 hours (00:30Z .. 07:30Z on 2025-01-01)
+    # GEOS-CF ghi ở phút 30, còn ERA5 ghi ở đầu giờ UTC.
     pm_hanoi = [120.0, 150.0, 110.0, 1.0e15, 130.0, 140.0, 40.0, -5.0]
     times_grads = [739253.0208333334 + h / 24.0 for h in range(8)]
     dods_lines = ["pm25_rh35_gcc, [8][1][1][2]"]
@@ -77,10 +83,7 @@ def test_end_to_end_hand_calculated_pipeline(tmp_path: Path, spark: SparkSession
     )
     (raw_geos / "geos_cf_test.dods.txt").write_text("\n".join(dods_lines) + "\n", encoding="utf-8")
 
-    # 3. Raw ERA5 HDF5 (.h5): 2025-01-01 00:00Z is 1095744 hours since 1900-01-01 00:00Z
-    # T2M = 289.15 K -> 16.0 C; D2M = 289.15 K -> 16.0 C -> RH = 100.0%
-    # U10 = -3.0 m/s, V10 = -4.0 m/s -> wind_speed = 5.0 m/s, wind_dir = 36.87 deg (NE wind)
-    # BLH = 350.0 m
+    # ERA5 đếm số giờ từ đầu năm 1900. Đầu năm 2025 ứng với giờ thứ 1.095.744.
     with h5py.File(raw_era5 / "era5_sfc_2025_01.h5", "w") as hf:
         hf.create_dataset("time", data=np.array([1095744 + h for h in range(8)], dtype=np.int32))
         hf.create_dataset("latitude", data=np.array([21.0], dtype=np.float64))

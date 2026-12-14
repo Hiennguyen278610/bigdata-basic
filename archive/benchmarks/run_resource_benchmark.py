@@ -1,4 +1,4 @@
-"""Run a fixed 12-month Spark load in fresh local sessions."""
+"""Đo cùng tải 12 tháng bằng một phiên Spark cục bộ mới cho mỗi lượt."""
 
 import argparse
 import json
@@ -11,23 +11,13 @@ import tempfile
 from pm25_pipeline.cli import run_pipeline
 from pm25_pipeline.config import PipelineConfig
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.cluster.event_log import load_json_lines
+
 METRICS = Path("docs/data/clean/metrics")
 TASK_FIELDS = ("Executor Run Time", "Executor CPU Time", "Executor Deserialize Time",
                "JVM GC Time", "Memory Bytes Spilled", "Disk Bytes Spilled",
                "Result Serialization Time")
-
-
-def load_json_lines(directory):
-    for path in sorted(directory.rglob("events_*")):
-        if path.is_file() and not path.name.startswith("."):
-            with path.open(encoding="utf-8") as events:
-                for line in events:
-                    try:
-                        yield json.loads(line)
-                    except json.JSONDecodeError:
-                        if line.endswith("\n"):
-                            raise
-                        # A terminated JVM can leave an incomplete final event.
 
 
 def task_totals(events):

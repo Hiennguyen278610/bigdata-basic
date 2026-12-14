@@ -5,9 +5,10 @@
 \usepackage{setspace}
 \usepackage{amsmath}
 \usepackage{graphicx}
+\usepackage{placeins}
 \usepackage{booktabs}
 \usepackage{tabularx}
-\usepackage{xltabular}
+\usepackage{longtable}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
 \usepackage{tcolorbox}
@@ -20,3 +21,11 @@
 \DeclareLanguageMapping{vietnamese}{english-apa}
 \addbibresource{references.bib}
 \urlstyle{same}
+% Each author-year pair links to its own entry, including wrapped names.
+\DeclareFieldFormat{fullcitehref}{\bibhyperref{\DeclareFieldAlias{bibhyperref}{default}#1}}
+\DeclareCiteCommand{\parencite}[\mkbibparens]
+  {\usebibmacro{cite:init}\usebibmacro{prenote}\toggletrue{apa:inpcite}}
+  {\usebibmacro{citeindex}\printtext[fullcitehref]{\usebibmacro{cite}}}
+  {\multicitedelim}
+  {\usebibmacro{postnote}\togglefalse{apa:inpcite}}
+\AtBeginBibliography{\renewcommand*{\bibrangedash}{-}}

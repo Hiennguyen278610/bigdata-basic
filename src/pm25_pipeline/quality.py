@@ -1,13 +1,16 @@
+"""Kiểm toán chất lượng dữ liệu và ghi báo cáo của từng lần chạy."""
+
 import json
 from pathlib import Path
 from typing import Any
 
+from pm25_pipeline.storage import s3
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 
 def compute_longest_missing_gap(hourly_df: DataFrame) -> int:
-    """Compute the longest consecutive run of missing PM2.5 hours across any Vietnam grid cell."""
+    """Trả về số giờ thiếu PM2.5 liên tiếp dài nhất trên một ô, hoặc 0 nếu đủ dữ liệu."""
     w_ord = Window.partitionBy("grid_id").orderBy("hour_utc")
     w_cum = w_ord.rowsBetween(Window.unboundedPreceding, Window.currentRow)
 
@@ -37,7 +40,11 @@ def collect_quality_metrics(
     stage_timings_sec: dict[str, float],
     config_dict: dict[str, Any],
 ) -> dict[str, Any]:
-    """Collect before/after data quality, coverage, and runtime metrics."""
+    """Tổng hợp chất lượng dữ liệu trước và sau xử lý.
+
+    Trả về từ điển gồm cấu hình, thống kê hai nguồn thô, độ phủ của bảng giờ,
+    thống kê các đợt PM2.5 cao và thời gian thực hiện từng bước.
+    """
     raw_pm_stats = raw_pm25_df.agg(
         F.count("*").alias("raw_rows"),
         F.sum(
@@ -121,6 +128,7 @@ def collect_quality_metrics(
             if valid_pm_rows
             else 0.0,
             "longest_missing_pm25_gap_hours": longest_gap,
+            "vn_mean_pm25_unrounded": hourly_stats["vn_mean_pm25"],
             "vn_mean_pm25_ugm3": round(float(hourly_stats["vn_mean_pm25"] or 0.0), 3),
             "vn_max_pm25_ugm3": round(float(hourly_stats["vn_max_pm25"] or 0.0), 3),
         },
@@ -135,7 +143,12 @@ def collect_quality_metrics(
     }
 
 
-def write_quality_report(metrics: dict[str, Any], report_path: Path) -> None:
+def write_quality_report(metrics: dict[str, Any], report_path: Path | str) -> None:
+    """Ghi báo cáo JSON mã hóa UTF-8 vào tệp cục bộ hoặc đường dẫn s3a://."""
+    if str(report_path).startswith("s3a://"):
+        s3().pipe_file(str(report_path)[6:], json.dumps(metrics, ensure_ascii=False, indent=2).encode())
+        return
+    report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     with open(report_path, "w", encoding="utf-8") as fh:
         json.dump(metrics, fh, ensure_ascii=False, indent=2)

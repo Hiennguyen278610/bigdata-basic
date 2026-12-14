@@ -1,6 +1,8 @@
-"""Measure the single-threaded raw-to-clean pipeline on prefixes of 2025 or the full period."""
+"""Đo thời gian xử lý dữ liệu bằng Pandas đơn luồng để đối chiếu với Spark."""
 
+from contextlib import nullcontext
 import argparse
+import faulthandler
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from pm25_pipeline.config import PipelineConfig
+from pm25_pipeline.storage import s3
 from pm25_pipeline.readers import _resolve_month_files, read_era5_batches, read_geos_batches
 
 KEY = ["grid_id", "hour_utc"]
@@ -110,34 +113,49 @@ def month_keys(months):
     return [(year, month) for year in years for month in range(1, min(months, 12) + 1)]
 
 
-def run(months):
+def run(months, *, periods=None, output_prefix=None, decoder=decode):
     pa.set_cpu_count(1)
     pa.set_io_thread_count(1)
     config = PipelineConfig()
     t0 = time.perf_counter_ns()
-    mask = pd.read_csv(config.vn_mask_path, usecols=["lat", "lon", "grid_id", "in_vietnam", "province_name", "region_name"])
+    if output_prefix:
+        config = PipelineConfig(raw_geos_dir="s3://raw/raw/geos_cf", raw_era5_dir="s3://raw/raw/era5")
+    source = s3().open("raw/reference/vn_grid_mask.csv", "rb") if output_prefix else nullcontext(config.vn_mask_path)
+    with source as mask_input:
+        mask = pd.read_csv(mask_input, usecols=["lat", "lon", "grid_id", "in_vietnam", "province_name", "region_name"])
     mask = mask.loc[mask.pop("in_vietnam")].copy()
     mask[["lat", "lon"]] = mask[["lat", "lon"]].round(2)
     mask = mask.drop_duplicates(["lat", "lon"])
     for column in ["province_name", "region_name"]:
         mask[column] = mask[column].str.strip()
     raw_pm_rows = raw_weather_rows = 0
-    with tempfile.TemporaryDirectory(prefix="pm25-pandas-") as output:
-        path = Path(output)
-        for year, month in month_keys(months):
+    timings = {"init_readers_and_mask": (time.perf_counter_ns() - t0) / 1e9}
+    hourly_start = time.perf_counter()
+    target = nullcontext(output_prefix) if output_prefix else tempfile.TemporaryDirectory(prefix="pm25-pandas-")
+    with target as output:
+        def file(name, mode):
+            if output_prefix:
+                return s3().open(output_prefix + "/" + name, mode)
+            return nullcontext(Path(output) / name)
+        names = []
+        for year, month in periods or month_keys(months):
             print(f"decode {year}-{month:02d}", file=sys.stderr, flush=True)
-            (pm, n_pm), (weather, n_weather) = decode(config, f"{year}-{month:02d}", mask)
+            (pm, n_pm), (weather, n_weather) = decoder(config, f"{year}-{month:02d}", mask)
             raw_pm_rows += n_pm
             raw_weather_rows += n_weather
             hourly = clean_month(pm, weather, mask, config.pm25_sentinel_cutoff)
-            hourly.to_parquet(path / f"hourly-{year}-{month:02d}.parquet", index=False, use_dictionary=True)
+            names.append(f"hourly-{year}-{month:02d}.parquet")
+            with file(names[-1], "wb") as dest:
+                hourly.to_parquet(dest, index=False, use_dictionary=True)
             del pm, weather, hourly
         print("reload hourly for episode detection", file=sys.stderr, flush=True)
-        # Reload only columns needed for the nationwide episode pass and checks.
-        frames = [
-            pd.read_parquet(file, columns=KEY + EPISODE_MEANS + ["is_missing_pm25"], use_threads=False)
-            for file in sorted(path.glob("hourly-*.parquet"))
-        ]
+        # Chỉ đọc lại các cột cần cho việc xác định đợt và kiểm tra kết quả.
+        timings["clean_mask_join_and_write_hourly"] = time.perf_counter() - hourly_start
+        episode_start = time.perf_counter()
+        frames = []
+        for name in names:
+            with file(name, "rb") as hourly_file:
+                frames.append(pd.read_parquet(hourly_file, columns=KEY + EPISODE_MEANS + ["is_missing_pm25"], use_threads=False))
         hourly = pd.concat(frames, ignore_index=True)
         del frames
         hourly["grid_id"] = hourly["grid_id"].astype("category")
@@ -145,22 +163,25 @@ def run(months):
         pm_mean = float(hourly["pm25_ugm3"].mean())
         print("sort hourly and detect/grid-aggregate episodes", file=sys.stderr, flush=True)
         episodes = detect_episodes(hourly, config).merge(mask, on="grid_id")
-        episodes.to_parquet(path / "episodes.parquet", index=False)
-        episodes.to_csv(path / "episodes.csv", index=False)
+        with file("episodes.parquet", "wb") as dest:
+            episodes.to_parquet(dest, index=False)
+        with file("episodes.csv", "wb") as dest:
+            episodes.to_csv(dest, index=False)
+        timings["detect_and_write_episodes"] = time.perf_counter() - episode_start
         elapsed = (time.perf_counter_ns() - t0) / 1_000_000_000
         peak_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return {
         "months": months, "status": "ok", "raw_pm25_rows": raw_pm_rows, "raw_weather_rows": raw_weather_rows,
         "hourly_rows": rows, "pm25_mean_ugm3": pm_mean, "episodes": len(episodes),
-        "wall_sec": elapsed, "peak_rss_kib": peak_kib,
+        "timings_sec": timings, "wall_sec": elapsed, "peak_rss_kib": peak_kib,
     }
 
 
-def compare_to_spark(result):
+def compare_to_spark(result, *, periods=None):
     if result["status"] != "ok":
         return
     count, valid, total = 0, 0, 0.0
-    for year, month in month_keys(result["months"]):
+    for year, month in periods or month_keys(result["months"]):
         series = pq.read_table(
             BASE / "hourly_pm25_weather.parquet" / f"year={year}" / f"month={month}",
             columns=["pm25_ugm3"], use_threads=False,
@@ -178,7 +199,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker-months", type=int, choices=(1, 6, 12, 36))
     parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--s3-output-prefix")
+    parser.add_argument("--periods", nargs="+", help="Explicit YYYY-MM values in chronological order")
     args = parser.parse_args()
+    if args.s3_output_prefix:
+        faulthandler.enable()
+        periods = [tuple(map(int, period.split("-"))) for period in args.periods]
+        print(json.dumps(run(len(periods), periods=periods, output_prefix=args.s3_output_prefix), allow_nan=False))
+        return
     if args.worker_months:
         result = run(args.worker_months)
         if args.compare:

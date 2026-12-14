@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Auxiliary upstream downloader (Tier-1 Bounding Box): Official NSF-NCAR Copernicus ERA5 on AWS S3 -> docs/data/raw/era5/.
+"""Tải dữ liệu khí tượng ERA5 từ kho NSF NCAR trên Amazon S3.
 
-Uses separate OS processes (avoiding h5py's global C mutex) + concurrent async HTTP Range requests
-for the exact 56 HDF5 spatial chunks intersecting Vietnam's bounding box [8.5..23.5N, 102.0..109.5E].
+Mỗi tiến trình tải dữ liệu theo tháng để tránh dùng chung khóa của h5py.
+Các yêu cầu HTTP Range đọc song song những khối HDF5 giao với khung tải.
 """
 
 import argparse
@@ -20,9 +20,9 @@ import numpy as np
 
 S3_BASE = "https://nsf-ncar-era5.s3.amazonaws.com/e5.oper.an.sfc"
 
-# Tier-1 Vietnam Bounding Box in ERA5 0.25-deg grid (lat 90..-90, lon 0..359.75):
-I_START, I_END = 266, 327  # lat 23.5..8.5N (61 pts)
-J_START, J_END = 408, 439  # lon 102.0..109.5E (31 pts)
+# Trên lưới ERA5, chỉ số hàng tăng từ Bắc xuống Nam. Chỉ số cuối mỗi lát cắt bị loại.
+I_START, I_END = 266, 327  # 61 vĩ độ từ 23,5 đến 8,5°B.
+J_START, J_END = 408, 439  # 31 kinh độ từ 102 đến 109,5°Đ.
 
 ERA5_VARS = [
     ("128_167_2t", "VAR_2T"),
@@ -90,7 +90,7 @@ async def _fetch_chunks_async(
                         raise
                     await asyncio.sleep(1.5 * (attempt + 1))
 
-            # Reverse HDF5 filter pipeline: deflate (bit 1) -> byte-shuffle (bit 0)
+            # Đảo thứ tự bộ lọc HDF5 khi đọc: giải nén trước, rồi khôi phục thứ tự byte.
             if not (fmask & 2):
                 buf = zlib.decompress(buf)
             if not (fmask & 1):

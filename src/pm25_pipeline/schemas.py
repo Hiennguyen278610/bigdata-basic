@@ -1,3 +1,5 @@
+"""Khai báo lược đồ Spark của dữ liệu thô và thứ tự cột của các bảng đầu ra."""
+
 from pyspark.sql.types import (
     BooleanType,
     DoubleType,

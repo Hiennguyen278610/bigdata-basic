@@ -1,4 +1,4 @@
-"""Run interleaved repetitions and systemd user-scope RAM cap trials on Linux."""
+"""Đo lặp xen kẽ các cấu hình và giới hạn RAM bằng systemd trên Linux."""
 
 import argparse
 from collections import defaultdict
@@ -27,13 +27,15 @@ def write_json(path, data):
 
 
 def spark_worker(args):
-    # The launcher sets Xmx via spark-submit before creating the JVM. In local
-    # mode the driver JVM also executes tasks, so there is no separate executor heap.
+    # Ở chế độ cục bộ, driver và các tác vụ dùng chung vùng nhớ heap của JVM.
+    # Đặt Xmx qua spark-submit trước khi khởi động JVM.
     from pyspark.sql import SparkSession
 
     config = PipelineConfig(
-        clean_dir=Path("clean"), months=None if args.months == 36 else
-        tuple(f"2025-{m:02d}" for m in range(1, 13)),
+        clean_dir=Path("clean"), months=tuple(
+            f"{year}-{month:02d}" for year in range(2026 - args.months // 12, 2026)
+            for month in range(1, 13)
+        ),
         spark_master=f"local[{args.workers}]", shuffle_partitions=48 if args.months == 36 else 32,
     )
     if args.heap_mib:
@@ -71,7 +73,7 @@ def cgroup_readings():
 
 
 def watched(command, directory):
-    """Run the payload as a child so the small supervisor can record cgroup OOM."""
+    """Chạy lệnh trong tiến trình con để tiến trình cha ghi nhận sự kiện hết bộ nhớ của cgroup."""
     result = subprocess.run(command, check=False)
     write_json(directory / "cgroup.json", cgroup_readings())
     return result.returncode if result.returncode >= 0 else 128 - result.returncode
@@ -95,7 +97,7 @@ def trial(engine, months, workers=None, cap=None):
                "PYSPARK_PYTHON": sys.executable, "PYSPARK_DRIVER_PYTHON": sys.executable,
                "PYSPARK_SUBMIT_ARGS": " ".join([*submit, "pyspark-shell"])}
         if engine == "pandas":
-            command = [sys.executable, str(Path("scripts/run_pandas_baseline.py").resolve()),
+            command = [sys.executable, str(Path("scripts/cluster/pandas_baseline.py").resolve()),
                        "--worker-months", str(months), "--compare"]
         else:
             command = [sys.executable, str(Path(__file__).resolve()), "--spark-worker",

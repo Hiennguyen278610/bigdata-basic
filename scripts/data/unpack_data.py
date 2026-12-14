@@ -1,4 +1,4 @@
-"""Extract the project dataset using only the Python standard library."""
+"""Giải nén bộ dữ liệu của dự án bằng thư viện chuẩn Python."""
 
 import argparse
 from pathlib import Path, PureWindowsPath
@@ -9,26 +9,37 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DATA_DIRS = ("raw", "reference", "clean")
 PORTABLE_NAME = re.compile(r"[a-zA-Z0-9_.=-]+")
 
 
 def unpack(archive_path: Path, destination: Path) -> None:
+    """Giải nén đầu vào, kết quả sạch hoặc bộ ZIP cũ chứa cả hai.
+
+    Các tệp được giải nén vào thư mục tạm trước khi chuyển sang đích.
+
+    Raises:
+        FileExistsError: Đường dẫn đích của một thư mục trong ZIP đã tồn tại.
+        ValueError: ZIP có mục không hợp lệ, trùng tên hoặc thiếu thư mục.
+        BadZipFile: Tệp nén không đúng định dạng ZIP hoặc bị hỏng.
+    """
     destination.mkdir(parents=True, exist_ok=True)
 
     def require_empty_targets() -> None:
-        for name in DATA_DIRS:
+        for name in roots:
             target = destination / name
             if target.exists() or target.is_symlink():
                 raise FileExistsError(f"Dataset path already exists: {target}")
 
-    require_empty_targets()
     with TemporaryDirectory(prefix=".unpack-", dir=destination) as temp:
         staging = Path(temp)
         seen: set[str] = set()
-        roots: set[str] = set()
         with ZipFile(archive_path) as archive:
+            roots = {entry.orig_filename.split("/", 1)[0] for entry in archive.infolist()}
+            if roots not in ({"raw", "reference"}, {"clean"}, set(DATA_DIRS)):
+                raise ValueError("Expected raw and reference, clean, or all three directories.")
+            require_empty_targets()
             for entry in archive.infolist():
                 parts = entry.orig_filename.split("/")
                 file_type = stat.S_IFMT(entry.external_attr >> 16)
@@ -49,19 +60,15 @@ def unpack(archive_path: Path, destination: Path) -> None:
                 if key in seen:
                     raise ValueError(f"Duplicate dataset member: {entry.orig_filename!r}")
                 seen.add(key)
-                roots.add(parts[0])
                 target = staging.joinpath(*parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(entry) as source, target.open("xb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
 
-        if roots != set(DATA_DIRS):
-            raise ValueError("The ZIP must contain raw, reference and clean files.")
-
         require_empty_targets()
         moved = []
         try:
-            for name in DATA_DIRS:
+            for name in roots:
                 (staging / name).rename(destination / name)
                 moved.append(name)
         except OSError:

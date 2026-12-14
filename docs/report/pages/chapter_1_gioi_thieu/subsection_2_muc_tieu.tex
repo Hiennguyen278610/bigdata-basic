@@ -1,16 +1,16 @@
 \section{Mục tiêu, phạm vi và câu hỏi kỹ thuật}
-\subsection{Ranh giới giai đoạn \textit{Storage → Processing}}
-Trong mô hình pipeline dữ liệu lớn bảy giai đoạn (\textit{Sources} → \textit{Ingestion} → \textit{Storage} → \textit{Processing} → \textit{Analytics} → \textit{Presentation} → \textit{Decision / Action}), đồ án phụ trách trực tiếp nhánh \textbf{Storage → Processing}. Ranh giới kỹ thuật được xác định tường minh như sau:
+\subsection{Ranh giới giai đoạn Storage~->~Processing}
+Đồ án tập trung vào việc chuyển dữ liệu đã lưu trữ thành hai bảng có thể dùng để phân tích.
 \begin{itemize}
-  \item \textbf{Đầu vào (ranh giới bắt đầu):} Các tệp dữ liệu khoa học thô đã lưu trữ tại \path{docs/data/raw/} (72 tệp nhị phân OPeNDAP \texttt{.dods} của NASA GEOS-CF v1 và 36 tệp HDF5 \texttt{.h5} của Copernicus ERA5) cùng bảng tra mặt nạ ranh giới đất liền tĩnh tại \path{docs/data/reference/vn_grid_mask.csv}. Mã nguồn xử lý chính trong \path{src/pm25_pipeline/} đọc các tệp đã có và không gọi API để tải dữ liệu.
-  \item \textbf{Đầu ra (ranh giới kết thúc):} Hai tập bảng dữ liệu chuẩn hóa lưu tại \path{docs/data/clean/} (bảng theo giờ \path{hourly_pm25_weather.parquet} phân vùng theo \texttt{year/month} và bảng tổng hợp các đợt bụi cao \path{high_pm25_episodes} ở định dạng Parquet và CSV) kèm tệp kiểm toán định lượng \path{metrics/run_report.json}. Hai tập bảng này đóng vai trò hợp đồng đầu vào cho giai đoạn \textit{Processing → Analytics} hoặc trực quan hóa tiếp theo.
-  \item \textbf{Tính độc lập thực thi:} Các tập lệnh tải dữ liệu đầu vào (\path{scripts/download_*.py}) và sinh mặt nạ tĩnh (\path{scripts/build_vn_mask.py}) được tách riêng khỏi \path{src/} để giả lập thượng nguồn khi chạy độc lập, không tính vào thời gian thực thi của pipeline xử lý.
+  \item \textbf{Đầu vào} gồm 144 tệp DODS của NASA GEOS-CF v1, 72 tệp HDF5 của Copernicus ERA5 và mặt nạ ô lưới Việt Nam.
+  \item \textbf{Đầu ra} gồm bảng giờ dạng Parquet phân vùng theo năm và tháng, bảng đợt dạng Parquet và CSV cùng báo cáo kiểm toán.
+  \item \textbf{Thời gian xử lý} được đo sau khi tải dữ liệu và dựng mặt nạ.
 \end{itemize}
 
 \subsection{Câu hỏi kỹ thuật cần giải quyết}
-Hệ thống xử lý hướng tới trả lời ba câu hỏi trọng tâm trên tập dữ liệu 36 tháng (2023--2025) toàn lãnh thổ Việt Nam:
+Với dữ liệu đất liền giai đoạn 2020-2025 và phép thử cụm giai đoạn 2023-2025, đồ án đặt ra ba câu hỏi.
 \begin{enumerate}
-  \item Làm thế nào chuẩn hóa và ghép nối chính xác 1--1 hai tập dữ liệu lưới 0,25° khác định dạng nhị phân, ngược chiều trục vĩ độ và lệch mốc giờ (00:30~UTC so với 00:00~UTC) trên toàn bộ 26.304 giờ mà vẫn bảo toàn dấu vết giờ thiếu?
+  \item Làm thế nào chuẩn hóa và ghép nối chính xác 1-1 hai tập dữ liệu lưới 0,25° khác định dạng nhị phân, ngược chiều trục vĩ độ và lệch mốc giờ (00:30~UTC so với 00:00~UTC) trên toàn bộ 52.608 giờ mà vẫn bảo toàn dấu vết giờ thiếu?
   \item Việc cắt lọc ranh giới đất liền Việt Nam (Tầng~2) làm thay đổi phân bố thống kê như thế nào so với khung chữ nhật bao quanh (Tầng~1), và các đợt nồng độ PM2.5 cao kéo dài xuất hiện chủ yếu ở những khu vực nào, gắn với điều kiện nhiệt độ, gió, độ ẩm và độ cao lớp biên khí quyển (BLH) ra sao?
-  \item Thời gian và thông lượng thay đổi thế nào khi tăng tải và số luồng Spark? Tại cùng tải, bản Pandas/NumPy đơn luồng cho kết quả và thời gian ra sao, và mỗi cách chạy đáp ứng được những trần bộ nhớ nào?
+  \item Thời gian và thông lượng thay đổi thế nào theo tải và số worker Spark? Khi một worker dừng, các executor còn lại có hoàn tất với đầu ra khớp bản local hay không?
 \end{enumerate}
