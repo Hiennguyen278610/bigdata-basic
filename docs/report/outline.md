@@ -20,7 +20,12 @@ Mục lục bám cấu trúc tại mục 6.1 của [yêu cầu đồ án](<../Y�
 
 ## Biên dịch
 
-Chạy từ thư mục `docs/report` với XeLaTeX và Biber:
+Dùng XeLaTeX, Biber và latexmk trong cùng môi trường. Kiểm tra hai phông Times New Roman và TeX Gyre Heros theo `config/fonts.tex`.
+
+- **Linux và Ubuntu trên WSL2**. Cài TeX Live có hỗ trợ XeLaTeX, tiếng Việt, BibLaTeX APA và Biber. Kiểm tra tên phông thực tế bằng `fc-match "Times New Roman"` và `fc-match "TeX Gyre Heros"`. Nếu kết quả là phông thay thế, cài phông tương ứng trong Ubuntu.
+- **Windows**. Dùng TeX Live cho Windows có các thành phần trên, mở PowerShell tại thư mục dự án và kiểm tra bằng `Get-Command xelatex,biber,latexmk`. Có thể biên dịch trong [WSL2](../windows.md#wsl2) nếu đã chuẩn bị bộ phông và TeX Live trong Ubuntu.
+
+Từ gốc dự án, chạy `cd docs/report`. Lệnh sau dùng được trong Bash và PowerShell. Kết quả nằm ở `build/main.pdf`.
 
 ```sh
 latexmk -xelatex -synctex=1 -file-line-error -halt-on-error -outdir=build main.tex

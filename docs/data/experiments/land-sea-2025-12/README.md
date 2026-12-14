@@ -1,5 +1,7 @@
 # Dữ liệu thử nghiệm đất liền và biển đảo Việt Nam, tháng 12/2025
 
+Các lệnh dùng Bash trên Ubuntu hoặc [Windows qua WSL2](../../../windows.md#wsl2). Trong Ubuntu, chạy `sudo apt install unzip poppler-utils proj-bin librsvg2-bin`. Nếu chỉ xem kết quả trực tiếp trên Windows, kiểm tra mã bằng [Get-FileHash](../../../windows.md#powershell) với `docs/land-sea.sha256`, sau đó dùng **Extract All** vào thư mục trống để mở CSV trong `clean/high_pm25_episodes_csv`.
+
 Tải `land-sea-2025-12.zip` từ [bản phát hành dữ liệu](https://github.com/Hiennguyen278610/bigdata-basic/releases/tag/data-2020-2025) vào gốc dự án. Tệp này chứa đầu vào, mặt nạ, thống kê và kết quả riêng của tháng 12/2025. Chạy từ gốc dự án khi chưa có dữ liệu mẫu.
 
 ```sh
@@ -25,6 +27,8 @@ Khung tải theo tâm ô là **4,25–24,00°B, 101,75–118,25°Đ**, bước l
 [Nguồn Danh mục địa danh](https://mae.gov.vn/noidung/Lists/VBQPPL/Attachments/514/1_DanhMuc_TT_DiaDanh_BanHanh.pdf)
 
 ## Chạy lại bộ lọc và pipeline
+
+Trước khi dựng lại mặt nạ hoặc bản đồ, chuẩn bị [thư mục reference của lưới gốc](../../README.md#bản-đồ). Nếu chỉ chạy Spark bằng mặt nạ đi kèm ZIP, bỏ qua lệnh dựng mặt nạ và lệnh dựng bản đồ.
 
 Chạy từ gốc repo. Cần `pdftotext`, `cs2cs` (PROJ), `rsvg-convert`, Java và môi trường Python đã cài của dự án. Tải PDF danh mục ở liên kết trên vào đường dẫn `/tmp/vn-island-gazetteer.pdf`.
 

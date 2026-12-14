@@ -10,12 +10,36 @@ Bản thử dùng CPU, không cần Docker.
 [Cấu trúc dữ liệu](docs/data/README.md) ·
 [Báo cáo](docs/report/outline.md)
 
-## 1. Cài môi trường
+## Chọn hệ điều hành
+
+- **[Windows với WSL2](docs/windows.md#wsl2)** để chạy PySpark, xem Spark UI và dựng bản đồ trong Ubuntu.
+- **[Windows với PowerShell](docs/windows.md#powershell)** để kiểm tra ZIP và đọc bảng sạch. Có hướng dẫn thử Spark trực tiếp, chưa kiểm thử trên Windows.
+- **[Linux](#linux)** để chạy các lệnh Bash bên dưới. Môi trường đã kiểm thử là Ubuntu 24.04 x86-64.
+
+## Linux
+
+### 1. Cài môi trường
 
 Tải [mã nguồn](https://github.com/Hiennguyen278610/bigdata-basic) bằng **Code > Download ZIP** và giải nén, hoặc dùng Git.
-Mở Bash tại thư mục có `pyproject.toml`. Trên Windows, dùng WSL2 và cài các công cụ trong WSL.
+Mở Bash trong thư mục có `pyproject.toml`. Nếu dùng WSL2, thực hiện toàn bộ các bước dưới đây trong Ubuntu.
 
-Dùng [uv](https://docs.astral.sh/uv/getting-started/installation/) và [JDK 21](https://adoptium.net/temurin/releases/?version=21).
+Trên Ubuntu 24.04, cài JDK 21 và công cụ tải dữ liệu nếu máy chưa có.
+
+```bash
+sudo apt update
+sudo apt install openjdk-21-jdk \
+  curl unzip ca-certificates
+```
+
+Cài [uv theo hướng dẫn của Astral](https://docs.astral.sh/uv/getting-started/installation/) nếu chưa có. Mở lại terminal sau khi cài hoặc nạp PATH cho phiên hiện tại.
+
+```bash
+curl -LsSf \
+  https://astral.sh/uv/install.sh \
+  | sh
+export PATH=~/.local/bin:"$PATH"
+```
+
 Lệnh dưới tạo môi trường Python 3.12 và cài các phiên bản trong `uv.lock`, gồm PySpark 4.3.0.
 
 ```sh
@@ -24,7 +48,7 @@ uv --version
 uv sync --locked --python 3.12
 ```
 
-## 2. Lấy dữ liệu
+### 2. Lấy dữ liệu
 
 Tải **bigdata-basic-data.zip** từ [bản phát hành 2020-2025](https://github.com/Hiennguyen278610/bigdata-basic/releases/tag/data-2020-2025)
 và đặt cạnh `README.md`. Chọn tệp dữ liệu trong **Assets**. Cần tài khoản có quyền đọc kho.
@@ -43,7 +67,7 @@ gh release download \
 </details>
 
 Kiểm tra [SHA-256 của bản phát hành](docs/data-2020-2025.sha256).
-Chỉ giải nén khi kết quả là `OK`. Trên macOS, thay `sha256sum` bằng `shasum -a 256`.
+Chỉ giải nén khi kết quả là `OK`. Nếu mã không khớp, kiểm tra lại kỳ của bản phát hành trước khi tải lại.
 
 ```sh
 sha256sum -c \
@@ -59,7 +83,7 @@ uv run --locked python \
 Chỉ cần giải nén một lần. Nếu đã có `raw/` và `reference/` ngay trong `docs/data/`,
 bỏ qua mục này và đặt `data=docs/data` ở bước tiếp theo.
 
-## 3. Chạy thử và xem tiến độ
+### 3. Chạy thử và xem tiến độ
 
 ```sh
 data=docs/data/replay-input
@@ -93,7 +117,7 @@ và mở lại ứng dụng đã kết thúc trên [History Server](http://local
 
 </details>
 
-## 4. Kiểm tra kết quả
+### 4. Kiểm tra kết quả
 
 Chạy riêng tháng 01/2025 cho **337.032 dòng giờ và 2.164 đợt**.
 Mở `docs/data/demo/` để xem các tệp sau.
@@ -161,8 +185,10 @@ uv run --locked python \
 
 </details>
 
+## Kiểm toán và dựng hình
+
 <details>
-<summary>Kiểm toán sâu, kiểm thử và dựng bản đồ</summary>
+<summary>Kiểm toán sâu, kiểm thử và dựng bản đồ trên Linux hoặc WSL2</summary>
 
 Sau khi giải nén cả hai ZIP 72 tháng, chạy trong Bash để kiểm toán bảng sạch.
 
@@ -187,7 +213,12 @@ uv run --locked --extra dev \
   python -m pytest -q
 ```
 
-Bản đồ chính cần bộ 72 tháng theo [bố cục dữ liệu](docs/data/README.md) và `rsvg-convert`.
+Để dựng bản đồ chính trên Ubuntu, cài công cụ sau và chuẩn bị [hai thư mục dữ liệu cho bản đồ](docs/data/README.md#bản-đồ). Nếu chỉ đọc báo cáo, có thể dùng các hình đã có trong kho.
+
+```bash
+sudo apt install librsvg2-bin \
+  poppler-utils proj-bin
+```
 
 ```sh
 uv run --locked python \
@@ -198,6 +229,12 @@ Xem [thử nghiệm biển đảo tháng 12/2025](docs/data/experiments/land-sea
 để dựng mặt nạ mở rộng từ PDF với `pdftotext` và `cs2cs`.
 
 </details>
+
+## Khi gặp lỗi trên Linux hoặc WSL2
+
+- Nếu Java không khởi động, kiểm tra `java -version` và `javac -version` đều báo 21. Nếu đã đặt `JAVA_HOME`, kiểm tra `"$JAVA_HOME/bin/java" -version`.
+- Nếu thiếu tệp, chạy `pwd` và `ls docs/data/replay-input`. Đầu vào cần `raw` và `reference`. Chỉ có `clean` nghĩa là bạn mới giải nén kết quả.
+- Nếu Spark UI đã đóng, xem `docs/data/demo/metrics/run_report.json`. Khi chạy lại, mở UI ngay sau khi terminal in địa chỉ.
 
 ## Tài liệu kỹ thuật
 

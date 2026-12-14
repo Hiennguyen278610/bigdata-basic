@@ -1,5 +1,7 @@
 # Phép đo cục bộ của Phụ lục D
 
+Chạy bằng Bash trên Linux x86-64. Các phép đo dùng thông tin tiến trình Linux, systemd hoặc cgroup v2. Trên Windows, xem [hướng dẫn chạy thử bằng WSL2 và đọc kết quả bằng PowerShell](../../docs/windows.md). Phép đo RAM lịch sử cần Linux có bộ đếm cgroup của tiến trình và phiên systemd người dùng hoạt động.
+
 Ba chương trình dưới đây lưu giao thức đo cũ. Chạy từ gốc một bản sao dự án có dữ liệu 2023-2025 riêng trong `docs/data/`. Các lệnh ghi vào `clean/metrics/` và có thể thay thế kết quả cũ. Phiên bản pipeline hiện tại đã được tối ưu, nên thời gian chạy lại có thể khác số liệu lịch sử.
 
 - `run_scale_benchmark.py` đo các tải 1, 6 và 12 tháng, sau đó lấy lượt 36 tháng từ nhật ký có sẵn. Chương trình từ chối dữ liệu khác kỳ.
